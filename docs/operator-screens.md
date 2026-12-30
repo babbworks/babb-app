@@ -12,7 +12,11 @@ authority. `PLAN.md`'s separate store predates that decision.
 | Profile types | `profiles`, `include`, `exclude` | things gathered under a name |
 | Device | `devices`, `pair`, `unpair` | devices and who holds each |
 | Assign | `jobs`, `assign`, `send` | jobs; give one out; preview the device screen |
+| Time | `time`, `hours`, `period` | time entered and totalled by week or pay period |
+| Money | `currency`, `phrases`, `enter`, `reverse`, `journal` | entries, journal, balances |
 | Incoming | `incoming`, `accept`, `refuse` | what waits for review |
+
+`backup` and `status` copy the records and say when the copy is older than your limit.
 
 ## Calls made (please review)
 1. No store in babb-app; it calls Assemble's provider in the same process.
@@ -21,3 +25,8 @@ authority. `PLAN.md`'s separate store predates that decision.
 3. The web page listens on this computer only, with a token per run.
 4. Profile types group things; they grant nothing yet.
 5. Demo and test data only in this repository.
+6. Money and time are entered at the station only; not yet from a device.
+7. A week starts Monday until set otherwise. Time counts on the day it began.
+8. One currency per board, two decimal places, fixed once money is entered.
+9. Backups hold no keys or tokens, and nothing schedules them yet.
+10. Screen size for the device preview is assumed to be 16 by 8, not measured.
