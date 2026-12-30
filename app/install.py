@@ -24,7 +24,13 @@ COMMAND = """#!/bin/sh
 home="{home}"
 : "${{BABB_ASSEMBLE:=$home/assemble}}" "${{BABB_STREAM:=$home/stream}}"
 export BABB_ASSEMBLE BABB_STREAM
-PYTHONPATH="$home/babb-app/app" exec {python} -B -m babb_app "$@"
+# -I: neither the current folder nor PYTHON* settings can supply code
+exec {python} -I -B "$home/launch.py" "$@"
+"""
+LAUNCH = """import pathlib, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "babb-app/app"))
+from babb_app.cli import main
+sys.exit(main())
 """
 
 
@@ -57,6 +63,7 @@ def main(argv=None):
             tar.extractall(home / name, filter="data") \
                 if hasattr(tarfile, "data_filter") \
                 else tar.extractall(home / name)
+    (home / "launch.py").write_text(LAUNCH)
     (home / "provenance.json").write_text(json.dumps(
         {"revisions": revisions}, indent=2) + "\n")
     link = base / "current"

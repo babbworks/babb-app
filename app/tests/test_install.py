@@ -35,6 +35,17 @@ class Install(unittest.TestCase):
             run = subprocess.run([str(command), "status"], env=env,
                                  capture_output=True, text=True, cwd=temp)
             self.assertIn("never made", run.stdout, run.stderr)
+            # a folder someone else filled must not supply the code
+            planted = prefix / "planted"
+            (planted / "babb_app").mkdir(parents=True)
+            for name in ("babb_app/__init__.py", "babb_app/__main__.py",
+                         "calendar.py", "argparse.py"):
+                (planted / name).write_text("print('PLANTED')\n")
+            run = subprocess.run(
+                [str(command), "status"], capture_output=True, text=True,
+                cwd=planted, env={**env, "PYTHONPATH": str(planted)})
+            self.assertNotIn("PLANTED", run.stdout + run.stderr)
+            self.assertIn("never made", run.stdout, run.stderr)
             # without settings it asks for the writer's, from installed code
             run = subprocess.run([str(command), "inventory"], env=env,
                                  capture_output=True, text=True, cwd=temp)
