@@ -20,6 +20,10 @@ Settings, from `~/.config/babb-app/config.json` or `BABB_<NAME>` variables:
 
 Tests: `ASSEMBLE_REPO=… STREAM_REPO=… python3 -m unittest discover -s tests`
 
+Every write carries your signed claim, so the Writer must trust your key: start
+it with `STREAM_BONJOUR_TRUSTED_KEYS=<owner>=<public key in hex>`. Without that it
+refuses the write and says so.
+
 `babb-app backup` copies the records, without keys or tokens. `babb-app status`
 says OVERDUE when the newest copy is older than `max_loss_hours`. To restore,
 copy a backup's `.writer` folder into an empty workspace and start the Writer

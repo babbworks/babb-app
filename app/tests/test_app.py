@@ -8,6 +8,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -161,6 +162,23 @@ class App(unittest.TestCase):
         for bad in ("12.345", "1e3", "abc", "0"):
             self.assertEqual(self.run_cli("enter", "X01-U", bad, "x")[0], 1,
                              bad)
+
+    def test_the_station_signs_what_it_writes_and_retries_stay_safe(self):
+        board = self.config["board"]
+        ask = dict(kind="place", name="Yard", request_key="once")
+        first = self.station.act("records/create", **ask)
+        self.assertEqual(first["status"], "accepted", first)
+        self.assertEqual(first["act"]["authentication"]["status"], "verified",
+                         first["act"]["authentication"])
+        self.assertIn("identity", self.w.log(board)[-1]["envelope"])
+        n = len(self.w.log(board))
+        time.sleep(1.1)  # a later claim for the same request
+        again = self.station.act("records/create", **ask)
+        self.assertEqual(again["status"], "accepted", again)
+        self.assertEqual(again["thing"], first["thing"])
+        other = self.station.act("records/create", **{**ask, "name": "Depot"})
+        self.assertEqual(other["status"], "refused", other)
+        self.assertEqual(len(self.w.log(board)), n)
 
     def test_a_restored_copy_reads_back_the_same_money(self):
         self.run_cli("currency", "CAD")

@@ -47,19 +47,35 @@ class Station:
             provider, bonjour_identity, viewer_auth
         token = pathlib.Path(
             config["token_file"]).expanduser().read_text().strip()
-        self.backend = backend.http_call(config["url"], token)
+        self.writer = backend.http_call(config["url"], token)
+
+    def backend(self, path, body):
+        """The station stands as Bonjour: every act it submits carries the
+        operator's signed claim, which the Writer checks. A device's own
+        signature stays inside the act."""
+        if path == "/api/writer/receipt":
+            # Assemble would compare the earlier receipt with an unsigned
+            # envelope and see a conflict. A claim differs each time it is
+            # made, so leave retries to the Writer, which compares the act.
+            return {"receipt": None}
+        if path == "/api/writer/submit":
+            body = {**body, "envelope": self._claimed(body["envelope"])}
+        return self.writer(path, body)
+
+    def _claimed(self, env):
+        owner, now = self.config["owner"], int(time.time())
+        return {**env, "identity": self.claims.make_claim(
+            env, operator=owner, agent=None,
+            operator_stance=env["operator_stance"],
+            scope_pin=env["scope_pin"], session_id="babb-app",
+            issued_at=now - 5, expires_at=now + 300, os_uid=None,
+            secret_seed=self.seed)}
 
     def _viewer_envelope(self):
         board, owner = self.config["board"], self.config["owner"]
         env = self.viewer.make_viewer_envelope(
             board, owner, "export-assemble", {"board": board})
-        now = int(time.time())
-        env["identity"] = self.claims.make_claim(
-            env, operator=owner, agent=None, operator_stance="operator",
-            scope_pin=env["scope_pin"], session_id="babb-app",
-            issued_at=now - 5, expires_at=now + 300, os_uid=None,
-            secret_seed=self.seed)
-        return env
+        return self._claimed(env)
 
     def _send(self, route, body):
         body.update(board=self.config["board"],
