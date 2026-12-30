@@ -1,0 +1,182 @@
+"""The operator screens against the real Stream Writer, demo data only."""
+import contextlib
+import io
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+ASSEMBLE = os.environ.get("ASSEMBLE_REPO")
+STREAM = os.environ.get("STREAM_REPO")
+
+from babb_app import cli, station, views, web  # noqa: E402
+
+
+@unittest.skipUnless(ASSEMBLE and STREAM, "needs ASSEMBLE_REPO, STREAM_REPO")
+class App(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(pathlib.Path(ASSEMBLE) / "provider/tests"))
+        import support
+        cls.w = support.RealWriter(pathlib.Path(STREAM)).start()
+        cls.dir = tempfile.TemporaryDirectory()
+        key = pathlib.Path(cls.dir.name) / "owner.key"
+        key.write_bytes(support.OWNER_SEED)
+        key.chmod(0o600)
+        token = pathlib.Path(cls.dir.name) / "token"
+        token.write_text(cls.w.token)
+        cls.config = {"assemble": ASSEMBLE, "stream": STREAM,
+                      "url": f"http://127.0.0.1:{cls.w.port}",
+                      "token_file": str(token), "key_file": str(key),
+                      "owner": "morgen"}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.w.stop()
+        cls.dir.cleanup()
+
+    def setUp(self):
+        board = "app-" + str(abs(hash(self.id())))[:8]
+        self.assertEqual(self.w.call("/api/writer/provision", {
+            "board": board, "owner": "morgen"})["status"], "accepted")
+        self.config = {**type(self).config, "board": board}
+        self.station = station.Station(self.config)
+        path = pathlib.Path(self.dir.name) / f"{board}.json"
+        path.write_text(json.dumps(self.config))
+        os.environ["BABB_CONFIG"] = str(path)
+        self.addCleanup(os.environ.pop, "BABB_CONFIG", None)
+
+    def run_cli(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(list(args))
+        return code, out.getvalue()
+
+    def add(self, kind, name):
+        code, out = self.run_cli("add", kind, name)
+        self.assertEqual(code, 0, out)
+        return out.split()[-1]
+
+    def test_inventory_profiles_and_devices_from_the_command_line(self):
+        ada = self.add("person", "Ada")
+        crew = self.add("profile", "Field crew")
+        tqt = self.add("device", "tqt")
+        self.assertEqual(self.run_cli("include", "Field crew", "Ada")[0], 0)
+        self.assertEqual(self.run_cli("pair", "tqt", "Ada", "ab" * 32)[0], 0)
+        _, inventory = self.run_cli("inventory")
+        self.assertIn("person", inventory)
+        self.assertIn("Ada", inventory)
+        self.assertIn("Field crew: Ada", self.run_cli("profiles")[1])
+        self.assertIn("tqt: held by Ada", self.run_cli("devices")[1])
+        self.assertEqual({ada, crew, tqt},
+                         {t["id"] for t in views.things(self.station)})
+
+    def test_a_job_goes_out_and_its_report_is_reviewed(self):
+        for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),
+                           ("place", "Yard"), ("device", "tqt")):
+            self.add(kind, name)
+        self.run_cli("pair", "tqt", "Ada", "cd" * 32)
+        code, out = self.run_cli("assign", "Fix the gate", "--to", "Ada",
+                                 "--for", "Orchard Cafe", "--at", "Yard",
+                                 "--due", "2026-12-31")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Fix the gate", self.run_cli("jobs")[1])
+        _, screen = self.run_cli("send", "tqt", "2026-12-31", "2026-12-31")
+        self.assertIn("| Fix the gate", screen)
+        job = views.jobs(self.station)[0]["id"]
+        r = self.station.act("jobs/report", job=job, kind="done", text="Fixed")
+        self.assertEqual(r["status"], "accepted", r)
+        _, waiting = self.run_cli("incoming")
+        self.assertIn("Fixed", waiting)
+        report = r["act"]["act_digest"]
+        self.assertEqual(self.run_cli("accept", report[7:19])[0], 0)
+        self.assertEqual(views.jobs(self.station)[0]["status"], "done")
+
+    def test_a_refusal_is_reported_and_changes_nothing(self):
+        n = len(self.w.log(self.config["board"]))
+        code, out = self.run_cli("add", "spaceship", "Nope")
+        self.assertEqual(code, 1)
+        self.assertIn("refused", out)
+        self.assertEqual(self.run_cli("include", "nobody", "nothing")[0], 1)
+        self.assertEqual(len(self.w.log(self.config["board"])), n)
+
+
+class Web(unittest.TestCase):
+    """The local page's gate, with a stand-in station."""
+
+    class Fake:
+        def __init__(self):
+            self.done = []
+
+        def act(self, route, **body):
+            self.done.append((route, body))
+            return {"status": "accepted"}
+
+        def read(self, route, **body):
+            return {"status": "read", "items": []}
+
+    def setUp(self):
+        self.fake = self.Fake()
+        self.server = web.make_server(self.fake, 0, "secret-token")
+        threading.Thread(target=self.server.serve_forever,
+                         daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.base = f"http://127.0.0.1:{self.server.server_port}"
+
+    def ask(self, path, body=None, token="secret-token", headers=None):
+        head = {"Content-Type": "application/json", **(headers or {})}
+        if token:
+            head["X-Babb-Token"] = token
+        data = None if body is None else json.dumps(body).encode()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(
+                    self.base + path, data=data, headers=head)) as reply:
+                return reply.status, reply.read(), reply.headers
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read(), exc.headers
+
+    def test_the_page_loads_but_data_needs_the_token(self):
+        status, page, headers = self.ask("/", token=None)
+        self.assertEqual(status, 200)
+        self.assertIn(b"Inventory", page)
+        self.assertNotIn(b"innerHTML", page)
+        self.assertIn("default-src", headers["Content-Security-Policy"])
+        for token in (None, "wrong"):
+            self.assertEqual(self.ask("/api/inventory", token=token)[0], 401)
+        self.assertEqual(self.ask("/api/inventory")[0], 200)
+
+    def test_the_browsers_icon_request_is_not_an_error(self):
+        self.assertEqual(self.ask("/favicon.ico", token=None)[0], 204)
+
+    def test_another_site_cannot_reach_or_write(self):
+        self.assertEqual(self.ask("/api/inventory", headers={
+            "Host": "evil.example"})[0], 403)
+        body = {"route": "records/create", "kind": "place", "name": "Yard"}
+        self.assertEqual(self.ask("/api/act", body, headers={
+            "Content-Type": "text/plain"})[0], 415)
+        self.assertEqual(self.ask("/api/act", body, token=None)[0], 401)
+        self.assertEqual(self.fake.done, [])
+
+    def test_only_listed_operations_and_fields_are_passed_on(self):
+        for body in ({"route": "writer/provision", "board": "x"},
+                     {"route": "records/create", "kind": "place",
+                      "name": "Yard", "principal": "eve"},
+                     {"route": "records/create", "board": "other"}, [1]):
+            self.assertEqual(self.ask("/api/act", body)[0], 400)
+        self.assertEqual(self.fake.done, [])
+        status, _, _ = self.ask("/api/act", {
+            "route": "records/create", "kind": "place", "name": "Yard"})
+        self.assertEqual((status, self.fake.done[0][0]),
+                         (200, "records/create"))
+
+
+if __name__ == "__main__":
+    unittest.main()

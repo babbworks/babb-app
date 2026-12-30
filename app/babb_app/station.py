@@ -1,0 +1,78 @@
+"""The one way to the records: Assemble's provider, signed as the owner."""
+import json
+import os
+import pathlib
+import sys
+import time
+import uuid
+
+NAMES = ("assemble", "stream", "url", "token_file", "key_file", "board",
+         "owner")
+
+
+class Problem(Exception):
+    """Something the operator has to put right."""
+
+
+def load_config():
+    path = pathlib.Path(os.environ.get(
+        "BABB_CONFIG", "~/.config/babb-app/config.json")).expanduser()
+    config = json.loads(path.read_text()) if path.is_file() else {}
+    for name in NAMES:
+        if os.environ.get("BABB_" + name.upper()):
+            config[name] = os.environ["BABB_" + name.upper()]
+    return config
+
+
+class Station:
+    def __init__(self, config):
+        missing = [n for n in NAMES if not config.get(n)]
+        if missing:
+            raise Problem(f"set {', '.join(missing)} (see app/README.md)")
+        self.config = config
+        key = pathlib.Path(config["key_file"]).expanduser()
+        if key.stat().st_mode & 0o077:
+            raise Problem(f"{key} must be readable by you only (chmod 600)")
+        self.seed = key.read_bytes()
+        assemble = pathlib.Path(config["assemble"]).expanduser()
+        app = pathlib.Path(config["stream"]).expanduser() / "kernel/v0.1c/app"
+        sys.path[:0] = [str(assemble / "provider"), str(app)]
+        import backend
+        import bonjour_identity
+        import provider
+        import viewer_auth
+        self.provider, self.claims, self.viewer = \
+            provider, bonjour_identity, viewer_auth
+        token = pathlib.Path(
+            config["token_file"]).expanduser().read_text().strip()
+        self.backend = backend.http_call(config["url"], token)
+
+    def _viewer_envelope(self):
+        board, owner = self.config["board"], self.config["owner"]
+        env = self.viewer.make_viewer_envelope(
+            board, owner, "export-assemble", {"board": board})
+        now = int(time.time())
+        env["identity"] = self.claims.make_claim(
+            env, operator=owner, agent=None, operator_stance="operator",
+            scope_pin=env["scope_pin"], session_id="babb-app",
+            issued_at=now - 5, expires_at=now + 300, os_uid=None,
+            secret_seed=self.seed)
+        return env
+
+    def _send(self, route, body):
+        body.update(board=self.config["board"],
+                    viewer_envelope=self._viewer_envelope())
+        return self.provider.handle(
+            {"path": f"/api/{route}", "body": body}, backend=self.backend)
+
+    def read(self, route, **body):
+        result = self._send(route, body)
+        if result.get("status") != "read":
+            raise Problem(f"{route}: {result.get('reason', result)}")
+        return result
+
+    def act(self, route, **body):
+        """Write once. Pass the same request_key to repeat safely."""
+        body.setdefault("request_key", "u" + uuid.uuid4().hex[:20])
+        body.update(principal=self.config["owner"], declare_kinds=True)
+        return self._send(route, body)

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>babb-app</title>
+<style>
+ body{font:15px/1.4 system-ui,sans-serif;margin:0 auto;max-width:56rem;padding:1rem;
+      color:#1b1b1b;background:#fbfbf9}
+ nav button{margin-right:.4rem} nav button[aria-current]{font-weight:700}
+ table{border-collapse:collapse;width:100%;margin:.8rem 0}
+ td,th{border-bottom:1px solid #ddd;padding:.3rem .5rem;text-align:left}
+ input,select,button{font:inherit;padding:.25rem .5rem;margin:.15rem}
+ #note{min-height:1.4em;color:#8a3b00}
+ pre{display:inline-block;border:2px solid #333;padding:.5rem;margin:.4rem}
+</style>
+<nav></nav>
+<p id="note" role="status"></p>
+<main></main>
+<script>
+"use strict";
+const token = location.hash.slice(1);
+const main = document.querySelector("main"), note = document.querySelector("#note");
+const SCREENS = ["Inventory", "Profile types", "Device", "Assign", "Incoming"];
+let current = SCREENS[0];
+
+// text goes in as text, never as markup
+function el(tag, text, attributes) {
+  const node = document.createElement(tag);
+  if (text !== undefined && text !== null) node.textContent = text;
+  Object.assign(node, attributes || {});
+  return node;
+}
+function table(heads, rows) {
+  const out = el("table"), top = el("tr");
+  heads.forEach(h => top.append(el("th", h)));
+  out.append(top);
+  rows.forEach(cells => {
+    const tr = el("tr");
+    cells.forEach(c => { const td = el("td"); td.append(c instanceof Node ? c : String(c ?? "")); tr.append(td); });
+    out.append(tr);
+  });
+  return out;
+}
+async function call(path, body) {
+  const reply = await fetch(path, {method: body ? "POST" : "GET",
+    headers: {"X-Babb-Token": token, "Content-Type": "application/json"},
+    body: body ? JSON.stringify(body) : undefined});
+  const data = await reply.json();
+  if (!reply.ok) throw new Error(data.error);
+  return data;
+}
+// one key per form filling, so pressing twice records once
+const newKey = () => "w" + Array.from(crypto.getRandomValues(new Uint8Array(10)),
+  b => b.toString(16).padStart(2, "0")).join("");
+async function act(body) {
+  const result = await call("/api/act", body);
+  note.textContent = result.status + (result.reason ? ": " + result.reason : "");
+  return result;
+}
+function form(fields, label, send) {
+  const out = el("form"), inputs = {};
+  let key = newKey();
+  fields.forEach(f => {
+    let input;
+    if (f.options) {
+      input = el("select");
+      f.options.forEach(o => input.append(el("option", o.name, {value: o.id})));
+    } else input = el("input", null, {placeholder: f.label, type: f.type || "text", required: true});
+    input.setAttribute("aria-label", f.label);
+    inputs[f.name] = input;
+    out.append(input);
+  });
+  out.append(el("button", label));
+  out.onsubmit = async event => {
+    event.preventDefault();
+    const values = {};
+    for (const name in inputs) values[name] = inputs[name].value;
+    try {
+      const result = await send(values, key);
+      if (result.status === "accepted") { await show(current, true); }
+    } catch (error) { note.textContent = error.message; }
+  };
+  out.oninput = () => { key = newKey(); };
+  return out;
+}
+
+const draw = {
+  async "Inventory"(items) {
+    main.append(form([{name: "kind", label: "kind", options:
+        ["company","customer","place","person","device","project","profile"].map(k => ({id: k, name: k}))},
+      {name: "name", label: "name"}], "Add",
+      (v, key) => act({route: "records/create", request_key: key, ...v})));
+    main.append(table(["Kind", "Name"], [...items]
+      .sort((a, b) => (a.kind + a.name).localeCompare(b.kind + b.name))
+      .map(t => [t.kind, t.name])));
+  },
+  async "Profile types"(items) {
+    const byId = Object.fromEntries(items.map(t => [t.id, t.name]));
+    const profiles = items.filter(t => t.kind === "profile");
+    const others = items.filter(t => t.kind !== "profile" && t.kind !== "board");
+    if (profiles.length && others.length) main.append(form(
+      [{name: "profile", label: "profile type", options: profiles},
+       {name: "thing", label: "thing", options: others}], "Include",
+      (v, key) => act({route: "records/include", request_key: key, ...v})));
+    else main.append(el("p", "Add a profile type and something to gather in Inventory."));
+    main.append(table(["Profile type", "Holds"],
+      profiles.map(p => [p.name, p.members.map(m => byId[m]).join(", ")])));
+  },
+  async "Device"(items) {
+    const byId = Object.fromEntries(items.map(t => [t.id, t.name]));
+    main.append(table(["Device", "Held by", "After sync"], items.filter(t => t.kind === "device")
+      .map(d => [d.name, d.paired_to ? byId[d.paired_to] : "not paired", d.after_sync || ""])));
+    main.append(el("p", "Pair a device with the command line: babb-app pair."));
+  },
+  async "Assign"(items) {
+    const of = (...kinds) => items.filter(t => kinds.includes(t.kind));
+    const jobs = (await call("/api/jobs")).items;
+    const byId = Object.fromEntries(items.map(t => [t.id, t.name]));
+    if (of("person", "device").length && of("customer", "company").length && of("place").length)
+      main.append(form([{name: "instruction", label: "what"},
+        {name: "assignee", label: "who", options: of("person", "device")},
+        {name: "customer", label: "for", options: of("customer", "company")},
+        {name: "place", label: "where", options: of("place")},
+        {name: "due", label: "due", type: "date"}], "Assign",
+        (v, key) => act({route: "jobs/assign", request_key: key, ...v})));
+    else main.append(el("p", "Add a person, a customer and a place in Inventory first."));
+    main.append(table(["Due", "Job", "Who", "For", "State"],
+      jobs.map(j => [j.due, j.instruction, byId[j.assignee], byId[j.customer], j.status])));
+    const paired = of("device").filter(d => d.paired_to);
+    if (paired.length) {
+      const preview = el("div");
+      main.append(el("h3", "Send to a device and preview its screens"),
+        form([{name: "device", label: "device", options: paired},
+          {name: "start", label: "from", type: "date"}, {name: "end", label: "to", type: "date"}],
+          "Send", async (v, key) => {
+            const result = await act({route: "sync/send", request_key: key, ...v});
+            preview.replaceChildren(...(result.screens || []).map(s =>
+              el("pre", s.lines.join("\n") + (s.cut ? "\n(cut off)" : ""))));
+            return {status: "previewed"};
+          }), preview);
+    }
+  },
+  async "Incoming"() {
+    const waiting = await call("/api/incoming");
+    const button = (label, body) => {
+      const key = newKey(), out = el("button", label, {type: "button"});
+      out.onclick = async () => {
+        try { await act({request_key: key + label.toLowerCase(), ...body}); await show(current, true); }
+        catch (error) { note.textContent = error.message; }
+      };
+      return out;
+    };
+    const both = (yes, no) => { const s = el("span"); s.append(button("Accept", yes), button("Refuse", no)); return s; };
+    main.append(table(["What", "Says", ""], [
+      ...waiting.reports.map(r => [r.kind, r.text,
+        both({route: "jobs/accept", report: r.id},
+             {route: "jobs/refuse_report", report: r.id, reason: "refused"})]),
+      ...waiting.returns.map(id => ["return", id.slice(7, 19),
+        both({route: "review/accept", return_digest: id, reason: "accepted"},
+             {route: "review/refuse", return_digest: id, reason: "refused"})])]));
+    if (!waiting.reports.length && !waiting.returns.length) main.append(el("p", "Nothing waiting."));
+  },
+};
+
+async function show(name, keepNote) {
+  current = name;
+  if (!keepNote) note.textContent = "";
+  document.querySelectorAll("nav button").forEach(b =>
+    b.textContent === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  try {
+    const items = name === "Incoming" ? null : (await call("/api/inventory")).items;
+    main.replaceChildren(el("h2", name));
+    await draw[name](items);
+  } catch (error) { note.textContent = error.message; }
+}
+SCREENS.forEach(name => {
+  const button = el("button", name, {type: "button"});
+  button.onclick = () => show(name);
+  document.querySelector("nav").append(button);
+});
+show(current);
+</script>
