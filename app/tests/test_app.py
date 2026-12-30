@@ -100,6 +100,26 @@ class App(unittest.TestCase):
         self.assertEqual(self.run_cli("accept", report[7:19])[0], 0)
         self.assertEqual(views.jobs(self.station)[0]["status"], "done")
 
+    def test_a_screen_is_set_up_and_previewed(self):
+        for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),
+                           ("place", "Yard"), ("device", "tqt")):
+            self.add(kind, name)
+        self.run_cli("pair", "tqt", "Ada", "ef" * 32)
+        self.run_cli("assign", "Fix the gate", "--to", "Ada", "--for",
+                     "Orchard Cafe", "--at", "Yard", "--due", "2026-12-31")
+        self.assertEqual(self.run_cli(
+            "screen", "20", "2", "--show", "customer,instruction",
+            "--device", "tqt")[0], 0)
+        before = len(self.w.log(self.config["board"]))
+        _, shown = self.run_cli("preview", "tqt", "2026-12-31", "2026-12-31")
+        self.assertIn("| Orchard Cafe         |\n| Fix the gate         |",
+                      shown)
+        _, tried = self.run_cli("preview", "tqt", "2026-12-31", "2026-12-31",
+                                "--width", "40", "--height", "1")
+        self.assertIn("(cut off)", tried)
+        self.assertEqual(len(self.w.log(self.config["board"])), before)
+        self.assertEqual(self.run_cli("screen", "4", "2")[0], 1)
+
     def test_time_is_entered_accepted_and_totalled_for_the_period(self):
         self.add("customer", "Orchard Cafe")
         self.add("device", "tqt")
@@ -223,12 +243,14 @@ class Web(unittest.TestCase):
     class Fake:
         def __init__(self):
             self.done = []
+            self.asked = []
 
         def act(self, route, **body):
             self.done.append((route, body))
             return {"status": "accepted"}
 
         def read(self, route, **body):
+            self.asked.append((route, body))
             return {"status": "read", "items": []}
 
     def setUp(self):
@@ -278,6 +300,19 @@ class Web(unittest.TestCase):
         self.assertEqual(self.ask("/api/money", token=None)[0], 401)
         for route in ("money/enter", "money/currency", "money/reverse"):
             self.assertEqual(self.ask("/api/act", {"route": route})[0], 200)
+
+    def test_the_screen_setup_can_be_saved_and_previewed(self):
+        status, _, _ = self.ask("/api/act", {
+            "route": "records/screen", "width": 20, "height": 4})
+        self.assertEqual(status, 200)
+        query = "?device=abc&start=2026-12-31&end=2026-12-31&width=20&height=4"
+        self.assertEqual(self.ask("/api/preview" + query, token=None)[0], 401)
+        self.assertEqual(self.ask("/api/preview" + query)[0], 200)
+        self.assertEqual(self.fake.asked[-1], ("sync/preview", {
+            "device": "abc", "start": "2026-12-31", "end": "2026-12-31",
+            "width": 20, "height": 4}))
+        for bad in ("?board=x", "?width=wide", "?device=a&device=b"):
+            self.assertEqual(self.ask("/api/preview" + bad)[0], 400)
 
     def test_the_browsers_icon_request_is_not_an_error(self):
         self.assertEqual(self.ask("/favicon.ico", token=None)[0], 204)

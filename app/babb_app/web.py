@@ -4,6 +4,7 @@ import hmac
 import json
 import pathlib
 import secrets
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from babb_app import views
@@ -24,6 +25,7 @@ ACTS = {
     "review/refuse": {"return_digest", "reason"},
     "sync/send": {"device", "start", "end"},
     "records/period": {"days", "anchor", "thing"},
+    "records/screen": {"width", "height", "fields", "thing"},
     "money/currency": {"code"},
     "money/enter": {"phrase", "amount", "date", "note", "party",
                     "first_account", "second_account"},
@@ -39,6 +41,21 @@ READS = {
     "/api/hours": lambda station: station.read(
         "jobs/hours", on=datetime.date.today().isoformat()),
 }
+
+
+def preview(station, query):
+    """Only these names, once each; sizes as whole numbers."""
+    pairs = urllib.parse.parse_qsl(query)
+    asked = dict(pairs)
+    if len(asked) != len(pairs) or \
+            set(asked) - {"device", "start", "end", "width", "height"}:
+        raise Problem("not a preview")
+    for name in ("width", "height"):
+        if name in asked:
+            if not asked[name].isdigit():
+                raise Problem("sizes are whole numbers")
+            asked[name] = int(asked[name])
+    return station.read("sync/preview", **asked)
 
 
 def make_server(station, port, token):
@@ -88,7 +105,10 @@ def make_server(station, port, token):
             elif self.path == "/favicon.ico":
                 self.reply(204, b"", "image/x-icon")
             elif self.allowed():
-                if self.path in READS:
+                path, _, query = self.path.partition("?")
+                if path == "/api/preview":
+                    self.answer(lambda: preview(station, query))
+                elif self.path in READS:
                     self.answer(lambda: READS[self.path](station))
                 else:
                     self.reply(404, {"error": "no such page"})

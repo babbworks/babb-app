@@ -138,6 +138,23 @@ const draw = {
               el("pre", s.lines.join("\n") + (s.cut ? "\n(cut off)" : ""))));
             return {status: "previewed"};
           }), preview);
+      const tried = el("div");
+      const sizes = [{name: "width", label: "width", type: "number"},
+        {name: "height", label: "height", type: "number"}];
+      main.append(el("h3", "Screen setup"),
+        form([{name: "device", label: "device", options: paired},
+          {name: "start", label: "from", type: "date"}, {name: "end", label: "to", type: "date"},
+          ...sizes], "Try", async v => {
+            const shown = await call("/api/preview?" + new URLSearchParams(v));
+            tried.replaceChildren(...shown.screens.map(s =>
+              el("pre", s.lines.join("\n") + (s.cut ? "\n(cut off)" : ""))));
+            note.textContent = shown.screens.length + " screen(s), nothing recorded";
+            return {status: "previewed"};
+          }), tried,
+        el("p", "Save for a device when it reads well:"),
+        form([{name: "device", label: "device", options: paired}, ...sizes], "Save",
+          (v, key) => act({route: "records/screen", request_key: key, thing: v.device,
+            width: Number(v.width), height: Number(v.height)})));
     }
   },
   async "Time"(items) {

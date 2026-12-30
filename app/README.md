@@ -33,3 +33,9 @@ receipts and logs agree. Nothing runs these on a schedule until you set one up.
 Copies the three codebases at their current commits to `~/.local/opt/babb-app`
 and writes `~/.local/bin/babb-app`. Changing a checkout afterwards changes
 nothing installed.
+
+## Screens
+
+`babb-app screen 20 4 --device tqt --show customer,instruction,due` saves how
+jobs read on a device; without `--device` it is the board's setup. `preview`
+shows the result, or tries other sizes, and records nothing.

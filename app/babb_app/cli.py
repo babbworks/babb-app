@@ -94,19 +94,51 @@ def assign(station, args):
         ack_required=args.ack))
 
 
-def send(station, args):
-    device = views.find(views.things(station, "device"), args.device)
-    result = station.act("sync/send", device=device["id"], start=args.start,
-                         end=args.end, width=args.width, height=args.height)
-    if result["status"] != "accepted":
-        return outcome(result)
-    edge = "+" + "-" * (args.width + 2) + "+"
-    for screen in result["screens"]:
+def draw(screens):
+    for screen in screens:
+        width = screen["width"]
+        edge = "+" + "-" * (width + 2) + "+"
         print(edge)
         for line in screen["lines"]:
-            print(f"| {line:<{args.width}} |")
+            print(f"| {line:<{width}} |")
         print(edge + ("  (cut off)" if screen["cut"] else ""))
+
+
+def wanted(station, args):
+    """The device and period asked for, with any sizes being tried."""
+    device = views.find(views.things(station, "device"), args.device)
+    sizes = {k: v for k, v in (("width", args.width), ("height", args.height))
+             if v is not None}
+    return {"device": device["id"], "start": args.start, "end": args.end,
+            **sizes}
+
+
+def send(station, args):
+    asked = wanted(station, args)
+    result = station.act("sync/send", **asked)
+    if result["status"] != "accepted":
+        return outcome(result)
+    draw([{**s, "width": result["setup"]["width"]}
+          for s in result["screens"]])
     return 0
+
+
+def preview(station, args):
+    result = station.read("sync/preview", **wanted(station, args))
+    draw([{**s, "width": result["setup"]["width"]}
+          for s in result["screens"]])
+    return 0
+
+
+def screen(station, args):
+    extra = {}
+    if args.show:
+        extra["fields"] = args.show.split(",")
+    if args.device:
+        extra["thing"] = views.find(
+            views.things(station, "device"), args.device)["id"]
+    return outcome(station.act("records/screen", width=args.width,
+                               height=args.height, **extra))
 
 
 def incoming(station, args):
@@ -281,9 +313,11 @@ def parser():
             arg("--at", dest="place", required=True),
             arg("--due", required=True),
             arg("--ack", action="store_true"))
-    command("send", send, arg("device"), arg("start"), arg("end"),
-            arg("--width", type=int, default=16),
-            arg("--height", type=int, default=8))
+    for name, run in (("send", send), ("preview", preview)):
+        command(name, run, arg("device"), arg("start"), arg("end"),
+                arg("--width", type=int), arg("--height", type=int))
+    command("screen", screen, arg("width", type=int),
+            arg("height", type=int), arg("--show"), arg("--device"))
     command("period", period,
             arg("--start", default="monday", choices=views.WEEKDAYS),
             arg("--days", type=int), arg("--from", dest="anchor"),
