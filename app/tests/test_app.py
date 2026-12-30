@@ -4,6 +4,7 @@ import io
 import json
 import os
 import pathlib
+import shutil
 import sys
 import tempfile
 import threading
@@ -16,7 +17,7 @@ sys.path.insert(0, str(HERE.parent))
 ASSEMBLE = os.environ.get("ASSEMBLE_REPO")
 STREAM = os.environ.get("STREAM_REPO")
 
-from babb_app import cli, station, views, web  # noqa: E402
+from babb_app import backup, cli, station, views, web  # noqa: E402
 
 
 @unittest.skipUnless(ASSEMBLE and STREAM, "needs ASSEMBLE_REPO, STREAM_REPO")
@@ -141,6 +142,25 @@ class App(unittest.TestCase):
             self.assertEqual(self.run_cli("enter", "X01-U", bad, "x")[0], 1,
                              bad)
 
+    def test_a_restored_copy_reads_back_the_same_money(self):
+        self.run_cli("currency", "CAD")
+        self.run_cli("enter", "X05-U", "7", "mowing", "--on", "2026-12-29")
+        before = self.station.read("money/journal")["entries"]
+        made = backup.run({"workspace": str(self.w.workspace),
+                           "backup_dir": str(pathlib.Path(self.dir.name)
+                                             / "safe")})
+        import support
+        again = support.RealWriter(pathlib.Path(STREAM))
+        shutil.copytree(made / ".writer", again.workspace / ".writer")
+        self.addCleanup(again.cleanup)
+        again.start()
+        token = pathlib.Path(self.dir.name) / "token2"
+        token.write_text(again.token)
+        restored = station.Station({
+            **self.config, "url": f"http://127.0.0.1:{again.port}",
+            "token_file": str(token)})
+        self.assertEqual(restored.read("money/journal")["entries"], before)
+
     def test_a_refusal_is_reported_and_changes_nothing(self):
         n = len(self.w.log(self.config["board"]))
         code, out = self.run_cli("add", "spaceship", "Nope")
@@ -148,6 +168,53 @@ class App(unittest.TestCase):
         self.assertIn("refused", out)
         self.assertEqual(self.run_cli("include", "nobody", "nothing")[0], 1)
         self.assertEqual(len(self.w.log(self.config["board"])), n)
+
+
+class Backup(unittest.TestCase):
+    """Copying the Writer's records, without a Writer."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = pathlib.Path(temp.name)
+        self.records = self.root / "work/.writer/demo"
+        self.records.mkdir(parents=True)
+        (self.records / "log.jsonl").write_text('{"a":1}\n{"b":2}\n')
+        self.config = {"workspace": str(self.root / "work"),
+                       "backup_dir": str(self.root / "safe")}
+
+    def test_a_copy_is_whole_lines_only_and_private(self):
+        with open(self.records / "log.jsonl", "a") as log:
+            log.write('{"half')
+        made = backup.run(self.config, now=1000)
+        copy = made / ".writer/demo/log.jsonl"
+        self.assertEqual(copy.read_text(), '{"a":1}\n{"b":2}\n')
+        self.assertEqual(copy.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(made.stat().st_mode & 0o777, 0o700)
+
+    def test_a_damaged_record_is_not_called_a_backup(self):
+        (self.records / "log.jsonl").write_text('{"a":1}\nnonsense\n{}\n')
+        with self.assertRaises(station.Problem):
+            backup.run(self.config, now=1000)
+        self.assertIsNone(backup.newest(self.config))
+
+    def test_old_copies_are_dropped_and_others_left(self):
+        (self.root / "safe").mkdir()
+        (self.root / "safe/keep-me").mkdir()
+        for hour in range(5):
+            backup.run({**self.config, "keep": 3}, now=hour * 3600)
+        names = sorted(p.name for p in (self.root / "safe").iterdir())
+        self.assertEqual(len(names), 4, names)
+        self.assertIn("keep-me", names)
+
+    def test_lateness_is_judged_by_the_chosen_limit(self):
+        self.assertIn("never", backup.state(self.config, now=0))
+        backup.run(self.config, now=1000)
+        later = 1000 + 25 * 3600
+        self.assertIn("OVERDUE", backup.state(self.config, now=later))
+        self.assertNotIn("OVERDUE", backup.state(
+            {**self.config, "max_loss_hours": 48}, now=later))
+        self.assertIn("same disk", backup.state(self.config, now=1000))
 
 
 class Web(unittest.TestCase):

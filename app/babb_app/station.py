@@ -8,6 +8,8 @@ import uuid
 
 NAMES = ("assemble", "stream", "url", "token_file", "key_file", "board",
          "owner")
+# only backup and status use these
+SETTINGS = ("workspace", "backup_dir", "max_loss_hours", "keep")
 
 
 class Problem(Exception):
@@ -18,7 +20,7 @@ def load_config():
     path = pathlib.Path(os.environ.get(
         "BABB_CONFIG", "~/.config/babb-app/config.json")).expanduser()
     config = json.loads(path.read_text()) if path.is_file() else {}
-    for name in NAMES:
+    for name in NAMES + SETTINGS:
         if os.environ.get("BABB_" + name.upper()):
             config[name] = os.environ["BABB_" + name.upper()]
     return config

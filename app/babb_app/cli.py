@@ -2,7 +2,7 @@
 import argparse
 import datetime
 
-from babb_app import views
+from babb_app import backup, views
 from babb_app.station import Problem, Station, load_config
 
 
@@ -236,6 +236,16 @@ def journal(station, args):
     return 0
 
 
+def back_up(config, args):
+    print(f"copied to {backup.run(config)}")
+    return 0
+
+
+def status(config, args):
+    print(backup.state(config))
+    return 0
+
+
 def serve(station, args):
     from babb_app import web
     web.run(station, args.port)
@@ -291,6 +301,8 @@ def parser():
     command("incoming", incoming)
     for name in ("accept", "refuse"):
         command(name, review, arg("id"), arg("--reason"))
+    command("backup", back_up)
+    command("status", status)
     command("serve", serve, arg("--port", type=int, default=8777))
     return top
 
@@ -298,7 +310,10 @@ def parser():
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
-        return args.run(Station(load_config()), args)
+        config = load_config()
+        # copying records needs no running Writer and no key
+        needs_writer = args.run not in (back_up, status)
+        return args.run(Station(config) if needs_writer else config, args)
     except (Problem, OSError) as exc:
         print(f"refused: {exc}")
         return 1

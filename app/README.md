@@ -10,8 +10,26 @@ Settings, from `~/.config/babb-app/config.json` or `BABB_<NAME>` variables:
 | `url`, `token_file` | the Writer and the file holding its token |
 | `board`, `owner` | the board and its owner's name |
 | `key_file` | the owner's 32-byte signing seed, mode 0600 |
+| `workspace` | the Writer's workspace folder (for backup) |
+| `backup_dir` | where copies go; best on another disk or machine |
+| `max_loss_hours` | how much work you can afford to lose; 24 if unset |
+| `keep` | how many copies to keep; 30 if unset |
 
     python3 -m babb_app inventory      # from this folder
     python3 -m babb_app serve          # prints the local address
 
 Tests: `ASSEMBLE_REPO=… STREAM_REPO=… python3 -m unittest discover -s tests`
+
+`babb-app backup` copies the records, without keys or tokens. `babb-app status`
+says OVERDUE when the newest copy is older than `max_loss_hours`. To restore,
+copy a backup's `.writer` folder into an empty workspace and start the Writer
+there. Take copies while nothing is being written (a nightly time), so that
+receipts and logs agree. Nothing runs these on a schedule until you set one up.
+
+## Install
+
+    python3 app/install.py --assemble <checkout> --stream <checkout>
+
+Copies the three codebases at their current commits to `~/.local/opt/babb-app`
+and writes `~/.local/bin/babb-app`. Changing a checkout afterwards changes
+nothing installed.
