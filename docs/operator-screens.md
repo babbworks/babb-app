@@ -11,12 +11,13 @@ authority. `PLAN.md`'s separate store predates that decision.
 | Inventory | `inventory`, `add` | every thing by kind; add one |
 | Profile types | `profiles`, `include`, `exclude` | things gathered under a name |
 | Device | `devices`, `pair`, `unpair` | devices and who holds each |
-| Assign | `jobs`, `assign`, `send` | jobs; give one out; preview the device screen |
+| Assign | `jobs`, `assign`, `send`, `screen`, `preview` | jobs; give one out; set up and preview the device screen |
 | Time | `time`, `hours`, `period` | time entered and totalled by week or pay period |
 | Money | `currency`, `phrases`, `enter`, `reverse`, `journal` | entries, journal, balances |
 | Incoming | `incoming`, `accept`, `refuse` | what waits for review |
 
-`backup` and `status` copy the records and say when the copy is older than your limit.
+`backup` and `status` copy the records and say when the copy is older than your limit;
+`timer` writes a systemd timer for them and leaves it off.
 
 ## Calls made (please review)
 1. No store in babb-app; it calls Assemble's provider in the same process.
@@ -28,5 +29,8 @@ authority. `PLAN.md`'s separate store predates that decision.
 6. Money and time are entered at the station only; not yet from a device.
 7. A week starts Monday until set otherwise. Time counts on the day it began.
 8. One currency per board, two decimal places, fixed once money is entered.
-9. Backups hold no keys or tokens, and nothing schedules them yet.
-10. Screen size for the device preview is assumed to be 16 by 8, not measured.
+9. Backups hold no keys or tokens, and the timer is not switched on.
+10. Screen size for the device preview is assumed to be 16 by 8 until you save
+    another; it is not measured.
+11. Every write carries the operator's signed claim. Because a claim differs each
+    time, the station leaves the judging of retries to the Writer.
