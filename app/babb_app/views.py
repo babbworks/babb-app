@@ -1,5 +1,15 @@
 """What each screen shows, worked out from the services' answers."""
+import datetime
+
 from babb_app.station import Problem
+
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday",
+            "saturday", "sunday")
+
+
+def weekday(name):
+    """A date that falls on that day, to count weeks from."""
+    return datetime.date(2026, 1, 5) + datetime.timedelta(WEEKDAYS.index(name))
 
 
 def things(station, kind=None):

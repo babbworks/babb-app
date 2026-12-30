@@ -1,4 +1,5 @@
 """A page on this computer only. Every button is one call to a service."""
+import datetime
 import hmac
 import json
 import pathlib
@@ -22,11 +23,15 @@ ACTS = {
     "review/accept": {"return_digest", "reason"},
     "review/refuse": {"return_digest", "reason"},
     "sync/send": {"device", "start", "end"},
+    "records/period": {"days", "anchor", "thing"},
+    "jobs/report": {"kind", "text", "start", "end", "job", "customer"},
 }
 READS = {
     "/api/inventory": lambda station: {"items": views.things(station)},
     "/api/jobs": lambda station: {"items": views.jobs(station)},
     "/api/incoming": views.incoming,
+    "/api/hours": lambda station: station.read(
+        "jobs/hours", on=datetime.date.today().isoformat()),
 }
 
 

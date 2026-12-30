@@ -1,5 +1,6 @@
 """Command line: everything the page can do."""
 import argparse
+import datetime
 
 from babb_app import views
 from babb_app.station import Problem, Station, load_config
@@ -135,6 +136,59 @@ def review(station, args):
     return outcome(station.act(route, **body))
 
 
+def clock(total):
+    return f"{total // 60}:{total % 60:02}"
+
+
+def period(station, args):
+    if args.days:
+        days, anchor = args.days, args.anchor
+        if not anchor:
+            raise Problem("say a date one period starts on, with --from")
+    else:
+        days = 7
+        anchor = views.weekday(args.start).isoformat()
+    extra = {}
+    if args.device:
+        extra["thing"] = views.find(
+            views.things(station, "device"), args.device)["id"]
+    return outcome(station.act("records/period", days=days, anchor=anchor,
+                               **extra))
+
+
+def time_(station, args):
+    extra = {}
+    if args.job:
+        extra["job"] = views.find(views.jobs(station), args.job, "job")["id"]
+    if args.customer:
+        extra["customer"] = views.find(
+            views.things(station), args.customer)["id"]
+    return outcome(station.act("jobs/report", kind="time", text=args.text,
+                               start=args.start, end=args.end, **extra))
+
+
+def hours(station, args):
+    extra = {}
+    if args.device:
+        extra["device"] = views.find(
+            views.things(station, "device"), args.device)["id"]
+    total = station.read(
+        "jobs/hours", on=args.on or datetime.date.today().isoformat(),
+        **extra)
+    print(f"{total['start']} to {total['end']}: {clock(total['minutes'])}"
+          + (f"  ({clock(total['waiting'])} waiting)"
+             if total["waiting"] else ""))
+    known = views.names(station)
+    for day, spent in sorted(total["by_day"].items()):
+        print(f"  {day} {clock(spent)}")
+    for title, table in (("customer", total["by_customer"]),
+                         ("person", total["by_person"])):
+        for ident, spent in table.items():
+            print(f"  by {title}: {known.get(ident, 'none named')} "
+                  f"{clock(spent)}")
+    return 0
+
+
 def serve(station, args):
     from babb_app import web
     web.run(station, args.port)
@@ -173,6 +227,13 @@ def parser():
     command("send", send, arg("device"), arg("start"), arg("end"),
             arg("--width", type=int, default=16),
             arg("--height", type=int, default=8))
+    command("period", period,
+            arg("--start", default="monday", choices=views.WEEKDAYS),
+            arg("--days", type=int), arg("--from", dest="anchor"),
+            arg("--device"))
+    command("time", time_, arg("start"), arg("end"), arg("text"),
+            arg("--job"), arg("--for", dest="customer"))
+    command("hours", hours, arg("on", nargs="?"), arg("--device"))
     command("incoming", incoming)
     for name in ("accept", "refuse"):
         command(name, review, arg("id"), arg("--reason"))

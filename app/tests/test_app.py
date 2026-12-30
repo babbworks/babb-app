@@ -99,6 +99,26 @@ class App(unittest.TestCase):
         self.assertEqual(self.run_cli("accept", report[7:19])[0], 0)
         self.assertEqual(views.jobs(self.station)[0]["status"], "done")
 
+    def test_time_is_entered_accepted_and_totalled_for_the_period(self):
+        self.add("customer", "Orchard Cafe")
+        self.add("device", "tqt")
+        self.assertEqual(self.run_cli("period", "--start", "sunday")[0], 0)
+        code, out = self.run_cli(
+            "time", "2026-12-28T09:00", "2026-12-28T10:30", "mowing",
+            "--for", "Orchard Cafe")
+        self.assertEqual(code, 0, out)
+        self.assertIn("1:30 waiting", self.run_cli("hours", "2026-12-30")[1])
+        report = views.incoming(self.station)["reports"][0]["id"]
+        self.run_cli("accept", report[7:19])
+        _, out = self.run_cli("hours", "2026-12-30")
+        self.assertIn("2026-12-27 to 2027-01-02: 1:30", out)
+        self.assertIn("Orchard Cafe 1:30", out)
+        self.assertEqual(self.run_cli(
+            "period", "--days", "3", "--from", "2026-12-28",
+            "--device", "tqt")[0], 0)
+        _, out = self.run_cli("hours", "2026-12-30", "--device", "tqt")
+        self.assertIn("2026-12-28 to 2026-12-30: 0:00", out)
+
     def test_a_refusal_is_reported_and_changes_nothing(self):
         n = len(self.w.log(self.config["board"]))
         code, out = self.run_cli("add", "spaceship", "Nope")
@@ -152,6 +172,16 @@ class Web(unittest.TestCase):
         for token in (None, "wrong"):
             self.assertEqual(self.ask("/api/inventory", token=token)[0], 401)
         self.assertEqual(self.ask("/api/inventory")[0], 200)
+
+    def test_the_time_screen_can_read_hours_and_set_the_period(self):
+        status, page, _ = self.ask("/", token=None)
+        self.assertIn(b'"Time"', page)
+        self.assertEqual(self.ask("/api/hours", token=None)[0], 401)
+        self.assertEqual(self.ask("/api/hours")[0], 200)
+        status, _, _ = self.ask("/api/act", {
+            "route": "records/period", "days": 7, "anchor": "2026-12-27"})
+        self.assertEqual((status, self.fake.done[0][0]),
+                         (200, "records/period"))
 
     def test_the_browsers_icon_request_is_not_an_error(self):
         self.assertEqual(self.ask("/favicon.ico", token=None)[0], 204)

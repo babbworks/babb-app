@@ -20,7 +20,7 @@
 "use strict";
 const token = location.hash.slice(1);
 const main = document.querySelector("main"), note = document.querySelector("#note");
-const SCREENS = ["Inventory", "Profile types", "Device", "Assign", "Incoming"];
+const SCREENS = ["Inventory", "Profile types", "Device", "Assign", "Time", "Incoming"];
 let current = SCREENS[0];
 
 // text goes in as text, never as markup
@@ -139,6 +139,30 @@ const draw = {
             return {status: "previewed"};
           }), preview);
     }
+  },
+  async "Time"(items) {
+    const byId = Object.fromEntries(items.map(t => [t.id, t.name]));
+    const total = await call("/api/hours");
+    const clock = m => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+    main.append(el("p", total.start + " to " + total.end + ": " + clock(total.minutes || 0)
+      + (total.waiting ? " (" + clock(total.waiting) + " waiting for review)" : "")));
+    main.append(table(["Day", "Time"], Object.entries(total.by_day || {}).sort().map(([d, m]) => [d, clock(m)])));
+    main.append(table(["Customer", "Time"], Object.entries(total.by_customer || {})
+      .map(([c, m]) => [byId[c] || "none named", clock(m)])));
+    const customers = items.filter(t => ["customer", "company"].includes(t.kind));
+    main.append(el("h3", "Enter time"), form([{name: "start", label: "start", type: "datetime-local"},
+      {name: "end", label: "end", type: "datetime-local"}, {name: "text", label: "what"},
+      {name: "customer", label: "for", options: [{id: "", name: "no customer"}, ...customers]}], "Enter",
+      (v, key) => act({route: "jobs/report", request_key: key, kind: "time", text: v.text,
+        start: v.start, end: v.end, ...(v.customer ? {customer: v.customer} : {})})));
+    const sunday = "2026-01-04";  // any date a period starts on
+    const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+      .map((name, i) => ({id: "2026-01-" + String(4 + i).padStart(2, "0"), name: name}));
+    main.append(el("h3", "Week starts on"), form([{name: "anchor", label: "day", options: weekdays}], "Set",
+      (v, key) => act({route: "records/period", request_key: key, days: 7, anchor: v.anchor || sunday})));
+    main.append(el("h3", "Or a period of so many days"),
+      form([{name: "days", label: "days", type: "number"}, {name: "anchor", label: "one starts on", type: "date"}], "Set",
+      (v, key) => act({route: "records/period", request_key: key, days: Number(v.days), anchor: v.anchor})));
   },
   async "Incoming"() {
     const waiting = await call("/api/incoming");
