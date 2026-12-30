@@ -1,5 +1,7 @@
 """What each screen shows, worked out from the services' answers."""
 import datetime
+import decimal
+import re
 
 from babb_app.station import Problem
 
@@ -42,3 +44,24 @@ def incoming(station):
     reports = {r["id"]: r for r in station.read("jobs/reports")["items"]}
     return {"reports": [reports[i] for i in waiting["reports_waiting"]],
             "returns": waiting["unreviewed_returns"]}
+
+
+def cents(text):
+    """'12.5' as 1250. Exact: never through a float."""
+    if not re.fullmatch(r"\d{1,12}(\.\d{1,2})?", text, re.ASCII):
+        raise Problem("an amount is written like 12.50")
+    return int(decimal.Decimal(text) * 100)
+
+
+def money(amount):
+    sign, amount = "-" if amount < 0 else "", abs(amount)
+    return f"{sign}{amount // 100}.{amount % 100:02}"
+
+
+def account(leg):
+    return leg["category"] + (f":{leg['account']}" if leg["account"] else "")
+
+
+def phrases():
+    from money.phrases import PHRASES  # Assemble's table
+    return [{"id": i, "name": e[4]} for i, e in sorted(PHRASES.items())]

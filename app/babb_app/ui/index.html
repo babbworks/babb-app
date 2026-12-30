@@ -20,7 +20,7 @@
 "use strict";
 const token = location.hash.slice(1);
 const main = document.querySelector("main"), note = document.querySelector("#note");
-const SCREENS = ["Inventory", "Profile types", "Device", "Assign", "Time", "Incoming"];
+const SCREENS = ["Inventory", "Profile types", "Device", "Assign", "Time", "Money", "Incoming"];
 let current = SCREENS[0];
 
 // text goes in as text, never as markup
@@ -163,6 +163,43 @@ const draw = {
     main.append(el("h3", "Or a period of so many days"),
       form([{name: "days", label: "days", type: "number"}, {name: "anchor", label: "one starts on", type: "date"}], "Set",
       (v, key) => act({route: "records/period", request_key: key, days: Number(v.days), anchor: v.anchor})));
+  },
+  async "Money"(items) {
+    const byId = Object.fromEntries(items.map(t => [t.id, t.name]));
+    const book = await call("/api/money");
+    const code = book.currency || "";
+    const shown = c => (c < 0 ? "-" : "") + Math.floor(Math.abs(c) / 100) + "." + String(Math.abs(c) % 100).padStart(2, "0");
+    const account = leg => leg.category + (leg.account ? ":" + leg.account : "");
+    if (!code) {
+      main.append(el("p", "Choose this board's currency first (three letters)."),
+        form([{name: "code", label: "currency"}], "Set",
+          (v, key) => act({route: "money/currency", request_key: key, code: v.code.toUpperCase()})));
+      return;
+    }
+    const parties = items.filter(t => ["company", "customer", "person"].includes(t.kind));
+    main.append(form([{name: "phrase", label: "what happened", options: book.phrases || []},
+      {name: "amount", label: "amount, like 12.50"}, {name: "date", label: "date", type: "date"},
+      {name: "note", label: "note"},
+      {name: "party", label: "with", options: [{id: "", name: "nobody named"}, ...parties]}], "Enter",
+      (v, key) => {
+        const found = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(v.amount);
+        if (!found) throw new Error("an amount is written like 12.50");
+        const amount = Number(found[1]) * 100 + Number((found[2] || "").padEnd(2, "0"));
+        return act({route: "money/enter", request_key: key, phrase: v.phrase, amount: amount,
+          date: v.date, note: v.note, ...(v.party ? {party: v.party} : {})});
+      }));
+    main.append(table(["Date", "Debit", "Credit", code, "Note", "With", ""], (book.entries || []).map(e => {
+      const undo = el("button", "Reverse", {type: "button"}), key = newKey();
+      undo.onclick = async () => {
+        try { await act({route: "money/reverse", request_key: key, entry: e.id, reason: "reversed"}); await show(current, true); }
+        catch (error) { note.textContent = error.message; }
+      };
+      const done = e.reverses || book.entries.some(x => x.reverses === e.id);
+      return [e.date, account(e.legs[0]), account(e.legs[1]), shown(e.amount),
+        e.note, byId[e.party] || "", done ? (e.reverses ? "reversal" : "reversed") : undo];
+    })));
+    main.append(table(["Account", "Balance " + code],
+      (book.balances || []).map(b => [account(b), shown(b.balance)])));
   },
   async "Incoming"() {
     const waiting = await call("/api/incoming");

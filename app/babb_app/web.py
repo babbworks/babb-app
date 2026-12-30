@@ -24,12 +24,18 @@ ACTS = {
     "review/refuse": {"return_digest", "reason"},
     "sync/send": {"device", "start", "end"},
     "records/period": {"days", "anchor", "thing"},
+    "money/currency": {"code"},
+    "money/enter": {"phrase", "amount", "date", "note", "party",
+                    "first_account", "second_account"},
+    "money/reverse": {"entry", "reason"},
     "jobs/report": {"kind", "text", "start", "end", "job", "customer"},
 }
 READS = {
     "/api/inventory": lambda station: {"items": views.things(station)},
     "/api/jobs": lambda station: {"items": views.jobs(station)},
     "/api/incoming": views.incoming,
+    "/api/money": lambda station: {
+        **station.read("money/journal"), "phrases": views.phrases()},
     "/api/hours": lambda station: station.read(
         "jobs/hours", on=datetime.date.today().isoformat()),
 }

@@ -119,6 +119,28 @@ class App(unittest.TestCase):
         _, out = self.run_cli("hours", "2026-12-30", "--device", "tqt")
         self.assertIn("2026-12-28 to 2026-12-30: 0:00", out)
 
+    def test_money_is_entered_by_phrase_and_read_as_a_journal(self):
+        self.add("customer", "Orchard Cafe")
+        self.assertEqual(self.run_cli("currency", "CAD")[0], 0)
+        _, found = self.run_cli("phrases", "used up from")
+        self.assertIn("X01-U", found)
+        code, out = self.run_cli(
+            "enter", "X05-U", "100", "mowing", "--party", "Orchard Cafe",
+            "--on", "2026-12-29", "--second", "Bank")
+        self.assertEqual(code, 0, out)
+        self.run_cli("enter", "X01-U", "12.5", "seed", "--on", "2026-12-30",
+                     "--second", "Bank")
+        _, journal = self.run_cli("journal")
+        self.assertIn("2026-12-30 Operating expense  12.50 /  Asset:Bank  seed",
+                      journal)
+        self.assertIn("Asset:Bank 87.50 CAD", journal)
+        entry = self.station.read("money/journal")["entries"][-1]["id"]
+        self.assertEqual(self.run_cli("reverse", entry[7:19], "wrong")[0], 0)
+        self.assertIn("Asset:Bank 100.00 CAD", self.run_cli("journal")[1])
+        for bad in ("12.345", "1e3", "abc", "0"):
+            self.assertEqual(self.run_cli("enter", "X01-U", bad, "x")[0], 1,
+                             bad)
+
     def test_a_refusal_is_reported_and_changes_nothing(self):
         n = len(self.w.log(self.config["board"]))
         code, out = self.run_cli("add", "spaceship", "Nope")
@@ -182,6 +204,13 @@ class Web(unittest.TestCase):
             "route": "records/period", "days": 7, "anchor": "2026-12-27"})
         self.assertEqual((status, self.fake.done[0][0]),
                          (200, "records/period"))
+
+    def test_the_money_screen_reads_and_writes_listed_things_only(self):
+        _, page, _ = self.ask("/", token=None)
+        self.assertIn(b'"Money"', page)
+        self.assertEqual(self.ask("/api/money", token=None)[0], 401)
+        for route in ("money/enter", "money/currency", "money/reverse"):
+            self.assertEqual(self.ask("/api/act", {"route": route})[0], 200)
 
     def test_the_browsers_icon_request_is_not_an_error(self):
         self.assertEqual(self.ask("/favicon.ico", token=None)[0], 204)

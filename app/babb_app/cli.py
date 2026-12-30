@@ -189,6 +189,53 @@ def hours(station, args):
     return 0
 
 
+def currency(station, args):
+    return outcome(station.act("money/currency", code=args.code.upper()))
+
+
+def phrases(station, args):
+    from money.phrases import PHRASES  # Assemble's table
+    wanted = args.words.lower()
+    for ident, entry in sorted(PHRASES.items()):
+        if wanted in entry[4].lower():
+            print(f"{ident}  {entry[4]}")
+    return 0
+
+
+def enter(station, args):
+    extra = {name: value for name, value in (
+        ("first_account", args.first), ("second_account", args.second))
+        if value}
+    if args.party:
+        extra["party"] = views.find(views.things(station), args.party)["id"]
+    return outcome(station.act(
+        "money/enter", phrase=args.phrase, amount=views.cents(args.amount),
+        date=args.on or datetime.date.today().isoformat(), note=args.note,
+        **extra))
+
+
+def reverse(station, args):
+    entries = station.read("money/journal")["entries"]
+    return outcome(station.act(
+        "money/reverse", reason=args.reason,
+        entry=views.find(entries, args.entry, "entry")["id"]))
+
+
+def journal(station, args):
+    days = {k: v for k, v in (("start", args.start), ("end", args.end)) if v}
+    book = station.read("money/journal", **days)
+    code = book["currency"] or ""
+    for entry in book["entries"]:
+        debit, credit = entry["legs"]
+        print(f"{entry['date']} {views.account(debit)}  "
+              f"{views.money(entry['amount'])} /  {views.account(credit)}  "
+              f"{entry['note']}  {short(entry['id'])}"
+              + ("  (reversal)" if entry["reverses"] else ""))
+    for line in book["balances"]:
+        print(f"{views.account(line)} {views.money(line['balance'])} {code}")
+    return 0
+
+
 def serve(station, args):
     from babb_app import web
     web.run(station, args.port)
@@ -234,6 +281,13 @@ def parser():
     command("time", time_, arg("start"), arg("end"), arg("text"),
             arg("--job"), arg("--for", dest="customer"))
     command("hours", hours, arg("on", nargs="?"), arg("--device"))
+    command("currency", currency, arg("code"))
+    command("phrases", phrases, arg("words", nargs="?", default=""))
+    command("enter", enter, arg("phrase"), arg("amount"), arg("note"),
+            arg("--on"), arg("--party"), arg("--first"), arg("--second"))
+    command("reverse", reverse, arg("entry"), arg("reason"))
+    command("journal", journal, arg("start", nargs="?"),
+            arg("end", nargs="?"))
     command("incoming", incoming)
     for name in ("accept", "refuse"):
         command(name, review, arg("id"), arg("--reason"))
