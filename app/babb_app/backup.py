@@ -104,3 +104,34 @@ def state(config, now=None):
     if records.exists() and records.stat().st_dev == last.stat().st_dev:
         line += "  (same disk as the records: copy it elsewhere)"
     return line
+
+
+def units(config, command):
+    """systemd user units that back up at least as often as the limit."""
+    limit = float(config.get("max_loss_hours", 24))
+    if limit >= 24:
+        when = "*-*-* 02:00:00"
+    elif limit >= 1:
+        when = f"*-*-* 00/{int(limit)}:00:00"
+    elif limit * 60 >= 1:
+        when = f"*:0/{int(limit * 60)}"
+    else:
+        raise Problem("max_loss_hours must be at least a minute")
+    return {
+        "babb-backup.service": "[Unit]\nDescription=Copy babb records\n\n"
+        f'[Service]\nType=oneshot\nExecStart="{command}" backup\n',
+        "babb-backup.timer": "[Unit]\nDescription=Copy babb records in time\n\n"
+        f"[Timer]\nOnCalendar={when}\nPersistent=true\n\n"
+        "[Install]\nWantedBy=timers.target\n",
+    }
+
+
+def write_units(config, command, folder_):
+    """Write them; switching them on is the operator's own step."""
+    target = pathlib.Path(folder_).expanduser()
+    target.mkdir(parents=True, exist_ok=True)
+    written = []
+    for name, text in units(config, command).items():
+        (target / name).write_text(text)
+        written.append(target / name)
+    return written

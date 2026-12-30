@@ -23,7 +23,8 @@ Tests: `ASSEMBLE_REPO=… STREAM_REPO=… python3 -m unittest discover -s tests`
 `babb-app backup` copies the records, without keys or tokens. `babb-app status`
 says OVERDUE when the newest copy is older than `max_loss_hours`. To restore,
 copy a backup's `.writer` folder into an empty workspace and start the Writer
-there. Take copies while nothing is being written (a nightly time), so that
+there. `babb-app timer` writes a systemd timer that runs the backup at least as
+often as `max_loss_hours`, and leaves it switched off. Take copies while nothing is being written (a nightly time), so that
 receipts and logs agree. Nothing runs these on a schedule until you set one up.
 
 ## Install

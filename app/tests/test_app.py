@@ -227,6 +227,26 @@ class Backup(unittest.TestCase):
         self.assertEqual(len(names), 4, names)
         self.assertIn("keep-me", names)
 
+    def test_the_timer_runs_at_least_as_often_as_the_limit(self):
+        for limit, when in ((24, "*-*-* 02:00:00"), (72, "*-*-* 02:00:00"),
+                            (6, "*-*-* 00/6:00:00"), (0.5, "*:0/30")):
+            units = backup.units({"max_loss_hours": limit}, "/x/babb-app")
+            self.assertIn(f"OnCalendar={when}\n", units["babb-backup.timer"])
+            self.assertIn("Persistent=true", units["babb-backup.timer"])
+            self.assertIn('ExecStart="/x/babb-app" backup\n',
+                          units["babb-backup.service"])
+        for limit in (0, -1, 0.001):
+            with self.assertRaises(station.Problem):
+                backup.units({"max_loss_hours": limit}, "/x/babb-app")
+
+    def test_writing_the_timer_enables_nothing(self):
+        out = self.root / "units"
+        written = backup.write_units(self.config, "/x/babb-app", out)
+        self.assertEqual(sorted(p.name for p in written),
+                         ["babb-backup.service", "babb-backup.timer"])
+        self.assertEqual(sorted(p.name for p in out.iterdir()),
+                         ["babb-backup.service", "babb-backup.timer"])
+
     def test_lateness_is_judged_by_the_chosen_limit(self):
         self.assertIn("never", backup.state(self.config, now=0))
         backup.run(self.config, now=1000)

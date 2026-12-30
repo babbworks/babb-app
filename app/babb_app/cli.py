@@ -1,6 +1,7 @@
 """Command line: everything the page can do."""
 import argparse
 import datetime
+import pathlib
 
 from babb_app import backup, views
 from babb_app.station import Problem, Station, load_config
@@ -273,6 +274,16 @@ def back_up(config, args):
     return 0
 
 
+def timer(config, args):
+    for path in backup.write_units(config, args.program, args.into):
+        print(f"wrote {path}")
+    print("Nothing is switched on. To start:\n"
+          "  systemctl --user daemon-reload\n"
+          "  systemctl --user enable --now babb-backup.timer\n"
+          "Run this again after changing max_loss_hours.")
+    return 0
+
+
 def status(config, args):
     print(backup.state(config))
     return 0
@@ -337,6 +348,10 @@ def parser():
         command(name, review, arg("id"), arg("--reason"))
     command("backup", back_up)
     command("status", status)
+    command("timer", timer,
+            arg("--into", default="~/.config/systemd/user"),
+            arg("--program", default=str(
+                pathlib.Path("~/.local/bin/babb-app").expanduser())))
     command("serve", serve, arg("--port", type=int, default=8777))
     return top
 
@@ -346,7 +361,7 @@ def main(argv=None):
     try:
         config = load_config()
         # copying records needs no running Writer and no key
-        needs_writer = args.run not in (back_up, status)
+        needs_writer = args.run not in (back_up, status, timer)
         return args.run(Station(config) if needs_writer else config, args)
     except (Problem, OSError) as exc:
         print(f"refused: {exc}")
