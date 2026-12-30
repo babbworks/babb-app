@@ -363,6 +363,6 @@ def main(argv=None):
         # copying records needs no running Writer and no key
         needs_writer = args.run not in (back_up, status, timer)
         return args.run(Station(config) if needs_writer else config, args)
-    except (Problem, OSError) as exc:
+    except (Problem, OSError, ValueError) as exc:
         print(f"refused: {exc}")
         return 1

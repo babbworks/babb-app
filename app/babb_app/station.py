@@ -19,7 +19,12 @@ class Problem(Exception):
 def load_config():
     path = pathlib.Path(os.environ.get(
         "BABB_CONFIG", "~/.config/babb-app/config.json")).expanduser()
-    config = json.loads(path.read_text()) if path.is_file() else {}
+    try:
+        config = json.loads(path.read_text()) if path.is_file() else {}
+        if not isinstance(config, dict):
+            raise ValueError
+    except ValueError:
+        raise Problem(f"{path} is not a JSON object of settings")
     for name in NAMES + SETTINGS:
         if os.environ.get("BABB_" + name.upper()):
             config[name] = os.environ["BABB_" + name.upper()]

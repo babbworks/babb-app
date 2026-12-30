@@ -188,6 +188,14 @@ class App(unittest.TestCase):
                            "backup_dir": str(pathlib.Path(self.dir.name)
                                              / "safe")})
         import support
+        # large text is held outside the log; the copy must carry it too
+        kept = self.w.call("/api/writer/cas/put", {"text": "long words" * 300})
+        made = backup.run({"workspace": str(self.w.workspace),
+                           "backup_dir": str(pathlib.Path(self.dir.name)
+                                             / "safe2")})
+        self.assertEqual(
+            (made / ".writer/cas" / kept["digest"][7:]).read_text(),
+            "long words" * 300)
         again = support.RealWriter(pathlib.Path(STREAM))
         shutil.copytree(made / ".writer", again.workspace / ".writer")
         self.addCleanup(again.cleanup)
@@ -264,6 +272,18 @@ class Backup(unittest.TestCase):
                          ["babb-backup.service", "babb-backup.timer"])
         self.assertEqual(sorted(p.name for p in out.iterdir()),
                          ["babb-backup.service", "babb-backup.timer"])
+
+    def test_a_mistyped_setting_is_said_plainly(self):
+        path = self.root / "config.json"
+        for text in ('{"keep": "lots"', "[1]", json.dumps(
+                {**self.config, "keep": "lots"})):
+            path.write_text(text)
+            os.environ["BABB_CONFIG"] = str(path)
+            self.addCleanup(os.environ.pop, "BABB_CONFIG", None)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(cli.main(["backup"]), 1, text)
+            self.assertIn("refused:", out.getvalue())
 
     def test_lateness_is_judged_by_the_chosen_limit(self):
         self.assertIn("never", backup.state(self.config, now=0))
