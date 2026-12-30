@@ -1,0 +1,8 @@
+id,date,origin,decision,standing,source,notes
+D-17,2026-12-29,babb-pi,A root Babb board and child boards per device or concern,owner-confirmed,babb-pi docs/decisions.md,Direction for design; not built
+D-30,2026-12-29,babb-pi,Model output is reported or projected; a person's confirmation enacts it,owner-confirmed,babb-pi docs/decisions.md,
+D-36,2026-12-29,babb-pi,Devices are not required to hold names; codes only,owner-confirmed,babb-pi docs/decisions.md,Code-to-name mapping lives off the device
+D-38,2026-12-29,babb-pi,babb-sync handles devices; babb-app is the operator CLI and later GUI; deep operator and routine modes; plain language,owner-confirmed,babb-pi docs/decisions.md,
+D-39,2026-12-29,babb-pi,A self-directed punch is enacted; confirmation is not the default,owner-confirmed,babb-pi docs/decisions.md,
+APP-D-001,2026-12-30,babb-app,Keep tracking files and sheets for babb-app in line with STREAM and babb-pi,owner-confirmed,session with Claude,Layout is the assistant's proposal
+APP-D-002,2026-12-30,babb-app,"These are generic codebases: never real names, crews or other real data; demo data only",owner-confirmed,session with Claude,"Owner words: ""there wo't ever be real names and crews etc in these repos"""

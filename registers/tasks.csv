@@ -1,0 +1,4 @@
+id,title,status,assignee,done_means,evidence,updated
+APP-T-001,Set up tracking files and sheets,in_review,Claude,Owner accepts the layout; merged to main,branch docs/tracking-files,2026-12-30
+APP-T-002,Choose the first slice and write its design,blocked,unassigned,Design document approved by the owner,APP-Q-001,2026-12-30
+APP-T-003,Reconcile PLAN.md with the babb-pi app and device as they are now,backlog,unassigned,PLAN.md findings resolved or struck,APP-F-001 to APP-F-004,2026-12-30

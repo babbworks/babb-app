@@ -1,0 +1,8 @@
+id,path_or_repo,what,standing,read_on
+APP-S-001,PLAN.md,Nine-phase build plan for CLI and desktop app,proposed,2026-12-30
+APP-S-002,LAB1-CLI.md,"CLI commands, collections, learning engine",proposed,2026-12-30
+APP-S-003,LAB2-BROWSER-UI.md,Browser UI pages on the same API,proposed,2026-12-30
+APP-S-004,babbworks/babb-pi docs/,"Decisions, proposals, registers for Babb and its first device",mixed,2026-12-30
+APP-S-005,babbworks/babb-pi app/,"The individual's app, sibling of this tool",unknown: in progress,2026-12-30
+APP-S-006,babbworks/babb-field,"Communications test instrument, plan only",proposed,2026-12-30
+APP-S-007,babbworks/stream,The STREAM standard,adopted spec; not read for these rows,

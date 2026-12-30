@@ -1,0 +1,5 @@
+id,date,idea,standing,status,notes
+APP-I-001,2026-12-30,"Code book: names for the codes, people and places behind records",proposed,open,Small on its own
+APP-I-002,2026-12-30,Crew records: several people's logs side by side with totals that state their basis; read-only,proposed,open,"Assistant recommends this first, with enough of APP-I-001 to be readable"
+APP-I-003,2026-12-30,"Device setup: prepare owner, kinds and codes, then start a device",proposed,open,Needs firmware work
+APP-I-004,2026-12-30,Boards and grants: the authority model checked against the STREAM kernel,proposed,open,Longest before use

@@ -1,0 +1,4 @@
+id,asked,question,status,answer
+APP-Q-001,2026-12-30,"Which starting point: code book, crew records, device setup, or boards and grants?",open,
+APP-Q-002,2026-12-30,"Is there a real crew for this, or is it being built ahead of one?",open,
+APP-Q-003,2026-12-30,"Where do real names and records live, given this repository is public?",closed,2026-12-30: no real data goes in the repos (APP-D-002)

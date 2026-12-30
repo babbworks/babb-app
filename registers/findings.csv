@@ -1,0 +1,5 @@
+id,date,finding,standing,status,source
+APP-F-001,2026-12-30,PLAN.md deploys a profile to a device; nothing in the documents read lets the device receive one,read,open,PLAN.md; babb-pi device/docs
+APP-F-002,2026-12-30,"PLAN.md edits, redeploys and rolls back a profile; the weld proposal reads STREAM as fixing a board's profile at opening. Spec text not checked",read,open,babb-pi docs/proposals/babb-gen-spec-weld.md section 11
+APP-F-003,2026-12-30,"No trust root or PIN exists, so a grant can record intent but not prove who acted",read,open,PLAN.md section 11; babb-pi D-45
+APP-F-004,2026-12-30,PLAN.md starts with its own store and T-QT sync; the babb-pi app already reads the device with the device's own record code,read,open,"babb-pi app/ (branch app/reader, uncommitted when read)"

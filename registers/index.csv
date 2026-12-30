@@ -1,0 +1,10 @@
+id,file,sheet_name,title,description,owner,source,generated_by,updated,rows
+decisions,decisions.csv,Decisions,babb-app decisions,Owner decisions that bind babb-app,babb-app,docs/decisions.md in babb-pi and owner instructions,,2026-12-30,7
+questions,questions.csv,Questions,babb-app questions,Waiting on the owner,babb-app,design sessions,,2026-12-30,3
+tasks,tasks.csv,Tasks,babb-app tasks,Work and its state,babb-app,PLAN.md and sessions,,2026-12-30,3
+findings,findings.csv,Findings,babb-app findings,"Gaps, contradictions and defects",babb-app,review,,2026-12-30,4
+ideas,ideas.csv,Ideas,babb-app ideas,"Candidates, none adopted",babb-app,sessions,,2026-12-30,4
+observations,observations.csv,Observations,babb-app observations,Seen in use,babb-app,owner and users,,2026-12-30,0
+experiments,experiments.csv,Experiments,babb-app experiments,Trials with limits,babb-app,lab work,,2026-12-30,0
+releases,releases.csv,Releases,babb-app releases,Builds someone ran,babb-app,builds,,2026-12-30,0
+sources,sources.csv,Sources,babb-app sources,Documents and repositories relied on,babb-app,review,,2026-12-30,7

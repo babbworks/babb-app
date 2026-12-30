@@ -14,3 +14,7 @@ conflicts both stand; model reported/projected only; codes-first;
 SQLite index only, JSONL authority; vendor inputs pinned.
 
 Status: plan only. Individual first slice lives in babb-pi `app/`.
+
+## Tracking
+
+Decisions, questions, tasks and findings are in [registers/](registers/); see [docs/recording.md](docs/recording.md).
