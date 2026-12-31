@@ -3,7 +3,7 @@ import argparse
 import datetime
 import pathlib
 
-from babb_app import backup, views
+from babb_app import backup, instance, views
 from babb_app.station import Problem, Station, load_config
 
 
@@ -289,6 +289,21 @@ def status(config, args):
     return 0
 
 
+def init(config, args):
+    path = instance.init(args.home, args.board, args.owner, args.port,
+                         args.assemble, args.stream, args.backup_dir)
+    print(f"station made. Settings: {path}\n"
+          "Start it with: babb-app up\n"
+          "Keep a copy of secrets/owner.key somewhere safe: backups leave "
+          "it out.")
+    return 0
+
+
+def up(config, args):
+    instance.up(config, args.web_port)
+    return 0
+
+
 def serve(station, args):
     from babb_app import web
     web.run(station, args.port)
@@ -352,6 +367,12 @@ def parser():
             arg("--into", default="~/.config/systemd/user"),
             arg("--program", default=str(
                 pathlib.Path("~/.local/bin/babb-app").expanduser())))
+    command("init", init,
+            arg("--home", default="~/babb-station"),
+            arg("--board", required=True), arg("--owner", required=True),
+            arg("--port", type=int, default=8765),
+            arg("--assemble"), arg("--stream"), arg("--backup-dir"))
+    command("up", up, arg("--web-port", type=int, default=8777))
     command("serve", serve, arg("--port", type=int, default=8777))
     return top
 
@@ -361,7 +382,7 @@ def main(argv=None):
     try:
         config = load_config()
         # copying records needs no running Writer and no key
-        needs_writer = args.run not in (back_up, status, timer)
+        needs_writer = args.run not in (back_up, status, timer, init, up)
         return args.run(Station(config) if needs_writer else config, args)
     except (Problem, OSError, ValueError) as exc:
         print(f"refused: {exc}")

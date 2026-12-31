@@ -1,6 +1,16 @@
 # babb-app
 
-Needs a running Stream Writer and checkouts of `stream` and `assemble`.
+A station is one folder holding the records, one Stream Writer, the Assemble
+services and this command line and page.
+
+## Start a station
+
+    python3 app/install.py --assemble <checkout> --stream <checkout>
+    babb-app init --board home --owner me     # makes ~/babb-station
+    babb-app up                               # Writer and page; prints the address
+
+`init` never overwrites. `up` runs until stopped; use other commands in a second
+terminal. Backups leave out `secrets/`, so keep a copy of `owner.key` yourself.
 
 Settings, from `~/.config/babb-app/config.json` or `BABB_<NAME>` variables:
 
