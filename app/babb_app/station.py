@@ -1,0 +1,101 @@
+"""The one way to the records: Assemble's provider, signed as the owner."""
+import json
+import os
+import pathlib
+import sys
+import time
+import uuid
+
+NAMES = ("assemble", "stream", "url", "token_file", "key_file", "board",
+         "owner")
+# only backup and status use these
+SETTINGS = ("workspace", "backup_dir", "max_loss_hours", "keep")
+
+
+class Problem(Exception):
+    """Something the operator has to put right."""
+
+
+def load_config():
+    path = pathlib.Path(os.environ.get(
+        "BABB_CONFIG", "~/.config/babb-app/config.json")).expanduser()
+    try:
+        config = json.loads(path.read_text()) if path.is_file() else {}
+        if not isinstance(config, dict):
+            raise ValueError
+    except ValueError:
+        raise Problem(f"{path} is not a JSON object of settings")
+    for name in NAMES + SETTINGS:
+        if os.environ.get("BABB_" + name.upper()):
+            config[name] = os.environ["BABB_" + name.upper()]
+    return config
+
+
+class Station:
+    def __init__(self, config):
+        missing = [n for n in NAMES if not config.get(n)]
+        if missing:
+            raise Problem(f"set {', '.join(missing)} (see app/README.md)")
+        self.config = config
+        key = pathlib.Path(config["key_file"]).expanduser()
+        if key.stat().st_mode & 0o077:
+            raise Problem(f"{key} must be readable by you only (chmod 600)")
+        self.seed = key.read_bytes()
+        assemble = pathlib.Path(config["assemble"]).expanduser()
+        app = pathlib.Path(config["stream"]).expanduser() / "kernel/v0.1c/app"
+        sys.path[:0] = [str(assemble / "provider"), str(app)]
+        import backend
+        import bonjour_identity
+        import provider
+        import viewer_auth
+        self.provider, self.claims, self.viewer = \
+            provider, bonjour_identity, viewer_auth
+        token = pathlib.Path(
+            config["token_file"]).expanduser().read_text().strip()
+        self.writer = backend.http_call(config["url"], token)
+
+    def backend(self, path, body):
+        """The station stands as Bonjour: every act it submits carries the
+        operator's signed claim, which the Writer checks. A device's own
+        signature stays inside the act."""
+        if path == "/api/writer/receipt":
+            # Assemble would compare the earlier receipt with an unsigned
+            # envelope and see a conflict. A claim differs each time it is
+            # made, so leave retries to the Writer, which compares the act.
+            return {"receipt": None}
+        if path == "/api/writer/submit":
+            body = {**body, "envelope": self._claimed(body["envelope"])}
+        return self.writer(path, body)
+
+    def _claimed(self, env):
+        owner, now = self.config["owner"], int(time.time())
+        return {**env, "identity": self.claims.make_claim(
+            env, operator=owner, agent=None,
+            operator_stance=env["operator_stance"],
+            scope_pin=env["scope_pin"], session_id="babb-app",
+            issued_at=now - 5, expires_at=now + 300, os_uid=None,
+            secret_seed=self.seed)}
+
+    def _viewer_envelope(self):
+        board, owner = self.config["board"], self.config["owner"]
+        env = self.viewer.make_viewer_envelope(
+            board, owner, "export-assemble", {"board": board})
+        return self._claimed(env)
+
+    def _send(self, route, body):
+        body.update(board=self.config["board"],
+                    viewer_envelope=self._viewer_envelope())
+        return self.provider.handle(
+            {"path": f"/api/{route}", "body": body}, backend=self.backend)
+
+    def read(self, route, **body):
+        result = self._send(route, body)
+        if result.get("status") != "read":
+            raise Problem(f"{route}: {result.get('reason', result)}")
+        return result
+
+    def act(self, route, **body):
+        """Write once. Pass the same request_key to repeat safely."""
+        body.setdefault("request_key", "u" + uuid.uuid4().hex[:20])
+        body.update(principal=self.config["owner"], declare_kinds=True)
+        return self._send(route, body)
