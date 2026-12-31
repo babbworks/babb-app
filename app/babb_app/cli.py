@@ -272,6 +272,109 @@ def device_time(station, args):
     return 2 if problems else 0
 
 
+def done(args, result, said):
+    """One result, as JSON for a program or a line for a person."""
+    if result["status"] not in ("accepted", "read"):
+        if not as_json(args, result):
+            return outcome(result)
+        return 1 if result["status"] == "refused" else 2
+    if not as_json(args, result):
+        print(said)
+    return 0
+
+
+def banked(station, wanted):
+    """A current or former question by short code or id."""
+    items = station.read("bank/list", all=True)["items"]
+    found = [q["id"] for q in items
+             if views.code_of(q["id"]) == wanted.upper()
+             or q["id"].removeprefix("sha256:").startswith(
+                 wanted.removeprefix("sha256:")) and len(wanted) >= 8]
+    if len(found) != 1:
+        raise Problem(f"no one question {wanted}")
+    return found[0]
+
+
+def answer_fields(args):
+    extra = {}
+    if args.choice:
+        extra["choices"] = args.choice
+    if args.thing_kind:
+        extra["thing_kind"] = args.thing_kind
+    return extra
+
+
+def question_add(station, args):
+    extra = answer_fields(args)
+    if args.answer:
+        extra["answer"] = args.answer
+    if args.sensitivity:
+        extra["sensitivity"] = args.sensitivity
+    result = station.act("bank/add", text=" ".join(args.text), **extra)
+    return done(args, result, result.get("question") and
+                f"added {views.code_of(result['question'])}")
+
+
+def question_answer(station, args):
+    return done(args, station.act(
+        "bank/answer_kind", question=banked(station, args.question),
+        answer=args.answer, **answer_fields(args)), "set")
+
+
+def question_revise(station, args):
+    result = station.act("bank/revise",
+                         question=banked(station, args.question),
+                         text=" ".join(args.text))
+    return done(args, result, result.get("question") and
+                f"now {views.code_of(result['question'])}")
+
+
+def question_retire(station, args):
+    return done(args, station.act(
+        "bank/retire", question=banked(station, args.question),
+        reason=" ".join(args.reason)), "retired")
+
+
+def question_list(station, args):
+    result = station.read("bank/list", **({"all": True} if args.all else {}))
+    for one in result["items"]:
+        one["code"] = views.code_of(one["id"])
+    return done(args, result, "\n".join(
+        f"{q['code']}  {q['state']:8} {q['answer'] or '-':8} {q['text']}"
+        for q in result["items"]) or "no questions yet")
+
+
+def question_group(station, args):
+    result = station.act("bank/group", name=args.name, questions=[
+        banked(station, q) for q in args.questions])
+    return done(args, result, f"grouped {args.name}")
+
+
+def question_groups(station, args):
+    result = station.read("bank/groups")
+    return done(args, result, "\n".join(
+        f"{g['name']}: " + ", ".join(map(views.code_of, g["questions"]))
+        + (f"  ({len(g['stale'])} out of date)" if g["stale"] else "")
+        for g in result["items"]) or "no groups yet")
+
+
+def question_duplicates(station, args):
+    result = station.read("bank/duplicates")
+    return done(args, result, "\n".join(
+        f"{r['level']:5} {views.code_of(r['a'])} {views.code_of(r['b'])}"
+        for r in result["items"]) or "none found")
+
+
+def ops(station, args):
+    """What can be called with `op`, and with which inputs."""
+    result = station._send("catalog/list", {})
+    return done(args, result, "\n".join(
+        f"{o['operation']:30} "
+        + ("inputs not declared" if o["required"] is None else
+           " ".join(o["required"] + [f"[{n}]" for n in o["optional"]]))
+        for o in result["items"]))
+
+
 def show(station, args):
     ident = views.find(views.things(station), args.name)["id"]
     item = station.read("records/get", thing=ident)["item"]
@@ -382,7 +485,10 @@ def op(station, args):
             else value
     if set(body) & {"board", "principal", "viewer_envelope", "identity"}:
         raise Problem("the station sets the board and who you are")
-    result = station._send(route, body) if route in READING \
+    known = {o["operation"]: o["writes"]
+             for o in station._send("catalog/list", {})["items"]}
+    reads = route in READING if known.get(route) is None else not known[route]
+    result = station._send(route, body) if reads \
         else station.act(route, **body)
     print(json.dumps(result, indent=1, default=str))
     status = result.get("status") if isinstance(result, dict) else None
@@ -692,6 +798,8 @@ HELP = {
     "timer": "write the backup timer", "init": "make a new station",
     "up": "run the station", "serve": "serve the page only",
     "url": "the address of the page",
+    "ops": "every operation that can be called, with its inputs",
+    "question": "the question bank",
     "device": "the small device over USB: jobs out, time back", "service": "write the login service",
 }
 
@@ -739,6 +847,28 @@ def parser():
     command("bonjour", run_bonjour,
             arg("words", nargs=argparse.REMAINDER))
     command("url", url)
+    command("ops", ops)
+    sub = commands.add_parser("question", help=HELP["question"],
+                              description=HELP["question"])
+    inner = sub.add_subparsers(dest="action", required=True)
+
+    def part(name, run, *arguments):
+        one = inner.add_parser(name)
+        for names, options in arguments:
+            one.add_argument(*names, **options)
+        one.set_defaults(run=run)
+    kind = (arg("--choice", action="append"), arg("--thing-kind"))
+    part("add", question_add, arg("text", nargs="+"), arg("--answer"),
+         arg("--sensitivity"), *kind)
+    part("answer", question_answer, arg("question"), arg("answer"), *kind)
+    part("revise", question_revise, arg("question"), arg("text", nargs="+"))
+    part("retire", question_retire, arg("question"),
+         arg("reason", nargs="+"))
+    part("list", question_list, arg("--all", action="store_true"))
+    part("group", question_group, arg("name"),
+         arg("questions", nargs="+"))
+    part("groups", question_groups)
+    part("duplicates", question_duplicates)
     sub = commands.add_parser("device", help=HELP["device"],
                               description=HELP["device"])
     inner = sub.add_subparsers(dest="action", required=True)

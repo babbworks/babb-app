@@ -29,6 +29,18 @@ Exit status: 0 done, 1 refused, 2 partial or unknown (look before retrying).
 A participant works its own list with `mine <name>` and
 `answer <route> accepted --as <name>`.
 
+## Questions, and calling from scripts
+
+    babb-app question add "Who is the customer?"
+    babb-app question answer <code> thing --thing-kind customer
+    babb-app question group "The basics" <code> <code>
+
+For agents and scripts: `babb-app --json ops` lists every operation with its
+inputs; `babb-app op <service>/<operation> name=text name:=json` calls one and
+prints its result. `--json` before a `question` command prints the result as is.
+Exit status 0 done, 1 refused, 2 partial or unknown. A write given the same
+`request_key` again does not happen twice.
+
 ## The small device
 
 Plug it in by USB. `send` gives it the open jobs assigned to that device, or to

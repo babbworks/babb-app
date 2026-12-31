@@ -261,6 +261,32 @@ class App(unittest.TestCase):
         self.assertEqual(self.run_cli("device", "time", "Ada", str(path))[0],
                          1)
 
+    def test_questions_are_kept_worded_grouped_and_sent(self):
+        def said(*args):
+            code, out = self.run_cli("--json", *args)
+            self.assertEqual(code, 0, out)
+            return json.loads(out)
+        who = said("question", "add", "Who", "is", "the", "customer?")
+        day = said("question", "add", "When?", "--answer", "choice",
+                   "--choice", "Friday", "--choice", "Monday")
+        code = views.code_of(who["question"])
+        said("question", "answer", code, "thing", "--thing-kind", "customer")
+        new = said("question", "revise", code, "Who is it for?")
+        listed = said("question", "list")["items"]
+        self.assertEqual({q["text"] for q in listed},
+                         {"Who is it for?", "When?"})
+        self.assertEqual(listed[0]["code"], views.code_of(listed[0]["id"]))
+        said("question", "group", "The basics", views.code_of(new["question"]),
+             views.code_of(day["question"]))
+        self.assertIn("The basics", self.run_cli("question", "groups")[1])
+        self.assertEqual(said("question", "duplicates")["items"], [])
+        self.assertIn("Who is it for?", self.run_cli("question", "list")[1])
+        said("question", "retire", views.code_of(day["question"]), "unused")
+        ops = {o["operation"]: o for o in said("ops")["items"]}
+        self.assertEqual(ops["bank/add"]["required"], ["text"])
+        status, out = self.run_cli("op", "bank/list")
+        self.assertEqual(status, 0, out)
+
     def test_a_job_goes_out_and_its_report_is_reviewed(self):
         for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),
                            ("place", "Yard"), ("device", "tqt")):
