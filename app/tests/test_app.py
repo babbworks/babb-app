@@ -1,3 +1,4 @@
+import datetime
 """The operator screens against the real Stream Writer, demo data only."""
 import contextlib
 import io
@@ -9,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+import tty
 import unittest
 import urllib.error
 import urllib.request
@@ -184,6 +186,74 @@ class App(unittest.TestCase):
                                       "--as", "helper")[0], 0)
         row, = views.routing(self.station)["routes"]
         self.assertEqual((row["state"], row["on_behalf"]), ("received", False))
+
+    def fake_device(self):
+        """A pseudo-terminal that answers job lines as the firmware does."""
+        master, slave = os.openpty()
+        tty.setraw(slave)
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        got = []
+
+        def answer():
+            held, kept = b"", 0
+            while True:
+                try:
+                    held += os.read(master, 4096)
+                except OSError:
+                    return
+                while b"\n" in held:
+                    line, held = held.split(b"\n", 1)
+                    got.append(line.decode())
+                    if line.startswith(b"j"):
+                        kept = 0 if line == b"j0" else kept + 1
+                        os.write(master, b"JOBS %d\r\n" % kept)
+        threading.Thread(target=answer, daemon=True).start()
+        return os.ttyname(slave), got
+
+    def test_the_small_device_gets_its_work_and_gives_back_time(self):
+        ada = self.add("person", "Ada")
+        self.add("device", "Pocket")
+        self.add("customer", "Orchard Cafe")
+        self.add("place", "Yard")
+        self.assertEqual(self.run_cli("pair", "Pocket", "Ada", "ab" * 32)[0], 0)
+        code, out = self.run_cli(
+            "assign", "Water | the plants and then every one of the beds",
+            "--to", "Ada", "--for", "Orchard Cafe", "--at", "Yard",
+            "--due", "2026-12-31")
+        self.assertEqual(code, 0, out)
+        port, got = self.fake_device()
+        code, out = self.run_cli("device", "send", "Pocket", "--port", port,
+                                 "--wait", "0")
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 job", out)
+        self.assertTrue(got[0].startswith("T"), got)
+        self.assertEqual(got[1], "j0")
+        day, start, end, meet, met_at, customer, place, what = \
+            got[2][1:].split("|")
+        self.assertEqual((day, customer, place), ("20818", "Orchard Cafe",
+                                                  "Yard"))
+        self.assertLessEqual(len(what), 40)
+        self.assertTrue(what.startswith("Water / the plants"), what)
+
+        def record(key, start, end, **more):
+            return {"key": key, "kind": "work", "open": 0, "start": start,
+                    "end": end, **more}
+        hour = 3600 * 1000
+        at = 1798619400000  # UTC milliseconds, as babb-pi gives them
+        records = [record(1, at, at + 2 * hour), record(2, at, at + 1500),
+                   record(3, at, None, open=1)]
+        path = pathlib.Path(self.dir.name, "records.json")
+        path.write_text(json.dumps(records))
+        for _ in range(2):  # a second import adds nothing
+            code, out = self.run_cli("device", "time", "Pocket", str(path))
+            self.assertEqual(code, 0, out)
+        mine = [r for r in self.station.read("jobs/reports")["items"]
+                if r.get("kind") == "time"]
+        self.assertEqual(len(mine), 1, mine)
+        self.assertIn("Pocket", mine[0]["text"])
+        local = datetime.datetime.fromtimestamp(at / 1000)
+        self.assertIn(local.strftime("%Y-%m-%dT%H:%M"), json.dumps(mine[0]))
 
     def test_a_job_goes_out_and_its_report_is_reviewed(self):
         for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),

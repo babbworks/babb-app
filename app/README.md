@@ -29,6 +29,20 @@ Exit status: 0 done, 1 refused, 2 partial or unknown (look before retrying).
 A participant works its own list with `mine <name>` and
 `answer <route> accepted --as <name>`.
 
+## The small device
+
+Plug it in by USB. `send` gives it the open jobs assigned to that device, or to
+the person it is paired with (`pair <device> <person> <public key>`); name a
+person instead to send theirs without pairing.
+
+    babb-app device send <device>                    # clock and open jobs
+    babb-pi pull && babb-pi records | babb-app device time <device>
+
+Sending restarts the device and adds its clock entry to its log. It holds 16
+jobs of 40 characters a field, kept until it loses power. Records of a minute or
+more become time reports, once each. They are entered by the station's owner and
+name the device in their text; they are not signed by the device.
+
 ## Bonjour
 
 `init --bonjour <checkout>` puts Bonjour under the station, with the station's

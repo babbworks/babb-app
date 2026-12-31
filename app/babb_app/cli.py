@@ -2,9 +2,10 @@
 import argparse
 import datetime
 import json
+import sys
 import pathlib
 
-from babb_app import backup, bonjour, instance, views, web
+from babb_app import backup, bonjour, device, instance, views, web
 from babb_app.station import Problem, Station, load_config
 
 
@@ -244,6 +245,30 @@ def mine(station, args):
     if not waiting:
         print("nothing waiting")
     return 0
+
+
+def device_send(station, args):
+    ident = views.find(views.things(station), args.name)["id"]
+    lines, left = device.job_lines(station, ident)
+    kept = device.send(args.port, lines, args.wait)
+    print(f"sent {kept} job{'' if kept == 1 else 's'} to {args.name}")
+    if left:
+        print(f"{left} more did not fit")
+    return 0
+
+
+def device_time(station, args):
+    ident = views.find(views.things(station), args.name)["id"]
+    if args.records == "-":
+        records = device.read_records(sys.stdin)
+    else:
+        with open(args.records) as source:
+            records = device.read_records(source)
+    entered, problems = device.take_time(station, ident, args.name, records)
+    print(f"entered or already held: {entered}")
+    for one in problems:
+        print(f"not entered {one}")
+    return 2 if problems else 0
 
 
 def show(station, args):
@@ -665,7 +690,8 @@ HELP = {
     "backup": "copy the records", "status": "when the last copy was made",
     "timer": "write the backup timer", "init": "make a new station",
     "up": "run the station", "serve": "serve the page only",
-    "url": "the address of the page", "service": "write the login service",
+    "url": "the address of the page",
+    "device": "the small device over USB: jobs out, time back", "service": "write the login service",
 }
 
 
@@ -712,6 +738,18 @@ def parser():
     command("bonjour", run_bonjour,
             arg("words", nargs=argparse.REMAINDER))
     command("url", url)
+    sub = commands.add_parser("device", help=HELP["device"],
+                              description=HELP["device"])
+    inner = sub.add_subparsers(dest="action", required=True)
+    one = inner.add_parser("send", help="set its clock and give it its jobs")
+    one.add_argument("name")
+    one.add_argument("--port")
+    one.add_argument("--wait", type=float, default=5)
+    one.set_defaults(run=device_send)
+    one = inner.add_parser("time", help="enter time from `babb-pi records`")
+    one.add_argument("name")
+    one.add_argument("records", nargs="?", default="-")
+    one.set_defaults(run=device_time)
     command("service", service,
             arg("--into", default="~/.config/systemd/user"),
             arg("--program", default=str(
