@@ -109,6 +109,13 @@ class Instance(unittest.TestCase):
         known = json.loads(self.run_app("bonjour", "who", "Demo", "Cafe").stdout)
         thing = known["matches"][0]["id"]
         self.assertIn(thing, added.stdout)
+        # a thing made after switching boards goes to that board
+        for args in (("board", "add", "yard"), ("board", "use", "yard")):
+            switched = self.run_app(*args)
+            self.assertEqual(switched.returncode, 0,
+                             switched.stdout + switched.stderr)
+        self.assertEqual(self.run_app("add", "place", "North").returncode, 0)
+        self.assertIn("North", self.run_app("inventory").stdout)
         unnamed = self.run_app("add", "asset")
         self.assertEqual(unnamed.returncode, 0, unnamed.stdout)
 

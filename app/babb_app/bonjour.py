@@ -83,6 +83,10 @@ def add(config, kind, name, request_key):
         made[request_key] = {"id": born["id"], "number": born["number"]}
         private(kept, json.dumps(made).encode())
     thing = made[request_key]
+    # setup pinned the first board; send to the one being worked on
+    pinned = run(config, ["scope", "pin", config["board"], "registry"])
+    if pinned.returncode:
+        raise Problem(f"Bonjour: {pinned.stderr or pinned.stdout}")
     sent = answer(config, ["send"])
     result = {"status": "accepted", "thing": thing["id"],
               "number": thing["number"]}

@@ -6,11 +6,65 @@ import sys
 import pathlib
 
 from babb_app import backup, bonjour, device, instance, views, web
-from babb_app.station import Problem, Station, load_config
+from babb_app.station import Problem, Station, load_config, config_path
 
 
 def short(ident):
     return ident.removeprefix("sha256:")[:12]
+
+
+def boards(station):
+    """Every board this station's Writer holds. A Writer without child
+    boards cannot answer, and must not be asked to open one."""
+    reply = station.writer("/api/writer/boards", {})
+    if "boards" not in reply:
+        raise Problem("this station's Stream has no child boards")
+    return reply["boards"]
+
+
+def board_add(station, args):
+    boards(station)
+    result = station.writer("/api/writer/provision", {
+        "board": args.name, "owner": station.config["owner"],
+        "parent": args.under or station.config["board"],
+        "own_log": args.own_log})
+    if result.get("status") != "accepted":
+        result = {"status": result.get("status", "refused"),
+                  "reason": result.get("error") or result}
+    if as_json(args, result):
+        return 0 if result["status"] == "accepted" else 1
+    return outcome(result, f"board {args.name}")
+
+
+def board_list(station, args):
+    rows = boards(station)
+    if as_json(args, {"status": "read", "current": station.config["board"],
+                      "items": rows}):
+        return 0
+    known = {r["board"] for r in rows}
+
+    def show_under(parent, depth):
+        for r in rows:
+            if (r["parent"] if r["parent"] in known else None) == parent:
+                mark = "*" if r["board"] == station.config["board"] else " "
+                print(f"{mark} {'  ' * depth}{r['board']}"
+                      + ("  (own log)" if parent and r["log"] == r["board"]
+                         else ""))
+                show_under(r["board"], depth + 1)
+    show_under(None, 0)
+    return 0
+
+
+def board_use(station, args):
+    if args.name not in {r["board"] for r in boards(station)}:
+        raise Problem(f"no board {args.name}")
+    path = config_path()
+    kept = json.loads(path.read_text())
+    kept.setdefault("first_board", kept.get("board"))
+    kept["board"] = args.name
+    path.write_text(json.dumps(kept, indent=2) + "\n")
+    print(f"now on {args.name}")
+    return 0
 
 
 def outcome(result, note=""):
@@ -800,12 +854,15 @@ HELP = {
     "url": "the address of the page",
     "ops": "every operation that can be called, with its inputs",
     "question": "the question bank",
+    "board": "child boards, and which board commands act on",
     "device": "the small device over USB: jobs out, time back", "service": "write the login service",
 }
 
 
 def parser():
     top = argparse.ArgumentParser(prog="babb-app")
+    top.add_argument("--at", metavar="BOARD",
+                     help="act on this board, this once")
     top.add_argument("--json", action="store_true",
                      help="print what is read as JSON")
     commands = top.add_subparsers(dest="command", required=True,
@@ -848,6 +905,19 @@ def parser():
             arg("words", nargs=argparse.REMAINDER))
     command("url", url)
     command("ops", ops)
+    sub = commands.add_parser("board", help=HELP["board"],
+                              description=HELP["board"])
+    on = sub.add_subparsers(dest="action", required=True)
+    one = on.add_parser("add")
+    one.add_argument("name")
+    one.add_argument("--under", help="the parent; the current board if unsaid")
+    one.add_argument("--own-log", action="store_true",
+                     help="a log of its own, so it can be kept apart")
+    one.set_defaults(run=board_add)
+    on.add_parser("list").set_defaults(run=board_list)
+    one = on.add_parser("use")
+    one.add_argument("name")
+    one.set_defaults(run=board_use)
     sub = commands.add_parser("question", help=HELP["question"],
                               description=HELP["question"])
     inner = sub.add_subparsers(dest="action", required=True)
@@ -968,13 +1038,22 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         config = load_config()
+        if args.at:
+            config["board"] = args.at
         # copying records needs no running Writer and no key
         needs_writer = args.run not in (
             back_up, status, timer, init, up, run_bonjour, url, service)
         if needs_writer:
             config = Station(config)
             config.writer  # say the station is down before anything is tried
-        return args.run(config, args)
+        code = args.run(config, args)
+        # say where a write went, so a switched board is never a surprise
+        # only once there is more than one place a write could have gone
+        if getattr(config, "wrote", False) and not args.json and (
+                args.at or config.config.get("first_board")
+                not in (None, config.config["board"])):
+            print(f"on {config.config['board']}", file=sys.stdout)
+        return code
     except (Problem, OSError, ValueError) as exc:
         print(f"refused: {exc}")
         return 1

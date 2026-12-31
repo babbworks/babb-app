@@ -41,6 +41,19 @@ prints its result. `--json` before a `question` command prints the result as is.
 Exit status 0 done, 1 refused, 2 partial or unknown. A write given the same
 `request_key` again does not happen twice.
 
+## Boards
+
+    babb-app board add western              # a child of the current board
+    babb-app board add depot --under western --own-log
+    babb-app board list                     # the tree; * marks where you are
+    babb-app board use western              # commands now act there
+    babb-app --at depot question list       # another board, this once
+
+A board in its parent's log can be read by anyone who can read that log; use
+`--own-log` for one to be kept apart. Once you have switched, each write says
+which board it went to. Scripts and agents should set `BABB_BOARD` so your
+switching does not move them. Needs a Stream with child boards.
+
 ## The small device
 
 Plug it in by USB. `send` gives it the open jobs assigned to that device, or to

@@ -287,6 +287,27 @@ class App(unittest.TestCase):
         status, out = self.run_cli("op", "bank/list")
         self.assertEqual(status, 0, out)
 
+    def test_child_boards_are_made_listed_and_switched_between(self):
+        root = self.config["board"]
+        here, away = root + "-a", root + "-b"
+        for args in ((here,), (away, "--own-log")):
+            code, out = self.run_cli("board", "add", *args)
+            self.assertEqual(code, 0, out)
+        code, out = self.run_cli("board", "list")
+        self.assertIn(f"* {root}", out)
+        self.assertIn(f"    {here}", out)
+        self.assertEqual(self.run_cli("board", "use", here)[0], 0)
+        self.assertIn(f"*   {here}", self.run_cli("board", "list")[1])
+        code, out = self.run_cli("question", "add", "Asked", "here?")
+        self.assertIn(here, out)
+        self.assertNotIn("Asked here?", self.run_cli(
+            "--at", away, "question", "list")[1])
+        self.assertIn("Asked here?", self.run_cli("question", "list")[1])
+        self.run_cli("--at", away, "question", "add", "Asked", "away?")
+        self.assertNotIn("away?", self.run_cli("question", "list")[1])
+        code, out = self.run_cli("board", "use", "nowhere")
+        self.assertEqual(code, 1, out)
+
     def test_a_job_goes_out_and_its_report_is_reviewed(self):
         for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),
                            ("place", "Yard"), ("device", "tqt")):
