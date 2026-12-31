@@ -31,11 +31,22 @@ ACTS = {
                     "first_account", "second_account"},
     "money/reverse": {"entry", "reason"},
     "jobs/report": {"kind", "text", "start", "end", "job", "customer"},
+    "genero/include": {"thing", "inside", "detail", "max_items", "max_bytes"},
+    "genero/exclude": {"thing"},
+    "genero/rules": {"rules"},
+    "genero/route": {"kind", "item", "to", "detail", "public", "text"},
+    "genero/run": set(),
+    "genero/deliver": {"to", "by_hand"},
+    "genero/ack": {"which", "state", "on_behalf", "reason"},
+    "genero/withdraw": {"which", "reason"},
 }
 READS = {
     "/api/inventory": lambda station: {"items": views.things(station)},
     "/api/jobs": lambda station: {"items": views.jobs(station)},
     "/api/incoming": views.incoming,
+    "/api/participants": lambda station: {
+        "items": views.participants(station)},
+    "/api/routing": views.routing,
     "/api/money": lambda station: {
         **station.read("money/journal"), "phrases": views.phrases()},
     "/api/hours": lambda station: station.read(
@@ -129,6 +140,9 @@ def make_server(station, port, token):
                     raise ValueError
             except (ValueError, KeyError, TypeError, AttributeError):
                 return self.reply(400, {"error": "not an operation here"})
+            # "route" names the operation here; Genero's own is "which"
+            if "which" in body:
+                body["route"] = body.pop("which")
             if key is not None:
                 body["request_key"] = str(key)
             self.answer(lambda: station.act(route, **body))

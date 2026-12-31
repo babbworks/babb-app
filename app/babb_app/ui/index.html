@@ -20,7 +20,7 @@
 "use strict";
 const token = location.hash.slice(1);
 const main = document.querySelector("main"), note = document.querySelector("#note");
-const SCREENS = ["Inventory", "Profile types", "Device", "Assign", "Time", "Money", "Incoming"];
+const SCREENS = ["Inventory", "Profile types", "Device", "Participants", "Assign", "Routing", "Time", "Money", "Incoming"];
 let current = SCREENS[0];
 
 // text goes in as text, never as markup
@@ -65,7 +65,7 @@ function form(fields, label, send) {
     if (f.options) {
       input = el("select");
       f.options.forEach(o => input.append(el("option", o.name, {value: o.id})));
-    } else input = el("input", null, {placeholder: f.label, type: f.type || "text", required: true});
+    } else input = el("input", null, {placeholder: f.label, type: f.type || "text", required: !f.optional});
     input.setAttribute("aria-label", f.label);
     inputs[f.name] = input;
     out.append(input);
@@ -87,7 +87,7 @@ function form(fields, label, send) {
 const draw = {
   async "Inventory"(items) {
     main.append(form([{name: "kind", label: "kind", options:
-        ["company","customer","place","person","device","project","profile"].map(k => ({id: k, name: k}))},
+        ["company","customer","place","person","device","project","profile","agent","outside"].map(k => ({id: k, name: k}))},
       {name: "name", label: "name"}], "Add",
       (v, key) => act({route: "records/create", request_key: key, ...v})));
     main.append(table(["Kind", "Name"], [...items]
@@ -111,6 +111,81 @@ const draw = {
     main.append(table(["Device", "Held by", "After sync"], items.filter(t => t.kind === "device")
       .map(d => [d.name, d.paired_to ? byId[d.paired_to] : "not paired", d.after_sync || ""])));
     main.append(el("p", "Pair a device with the command line: babb-app pair."));
+  },
+  async "Participants"(items) {
+    const list = (await call("/api/participants")).items;
+    main.append(el("p", "Only included participants can be routed to. Add them in Inventory; "
+      + "gather several in Profile types to route to them as a batch."));
+    const choose = values => values.map(([id, name]) => ({id, name}));
+    if (list.length) main.append(form([
+      {name: "thing", label: "participant", options: list.map(p => ({id: p.id, name: p.name + " " + p.code}))},
+      {name: "inside", label: "where", options: choose([["", "as set (new: usual)"], ["yes", "inside"], ["no", "outside"]])},
+      {name: "detail", label: "detail", options: choose([["", "as set (new: full)"], ["full", "full"], ["names", "names"], ["code", "codes only"]])},
+      {name: "max_items", label: "most items", type: "number", optional: true}], "Include",
+      (v, key) => act({route: "genero/include", request_key: key, thing: v.thing,
+        ...(v.inside ? {inside: v.inside === "yes"} : {}), ...(v.detail ? {detail: v.detail} : {}),
+        ...(v.max_items ? {max_items: Number(v.max_items)} : {})})));
+    main.append(table(["Code", "Kind", "Name", "Where", "Detail", "Most", ""], list.map(p => {
+      const out = el("button", "Exclude", {type: "button"}), key = newKey();
+      out.onclick = async () => {
+        try { await act({route: "genero/exclude", request_key: key, thing: p.id}); await show(current, true); }
+        catch (error) { note.textContent = error.message; }
+      };
+      return [p.code, p.kind, p.name, p.included ? (p.inside ? "inside" : "outside") : "not included",
+        p.included ? (p.detail || "full") : "", p.max_items || "", p.included ? out : ""];
+    })));
+  },
+  async "Routing"(items) {
+    const byId = Object.fromEntries(items.map(t => [t.id, t.name]));
+    byId.assignee = "the assignee";
+    const found = await call("/api/routing");
+    const jobText = Object.fromEntries((await call("/api/jobs")).items.map(j => [j.id, j.instruction]));
+    const people = (await call("/api/participants")).items.filter(p => p.included);
+    const batches = items.filter(t => t.kind === "profile");
+    const to = [...people.map(p => ({id: p.id, name: p.name + " " + p.code})),
+      ...batches.map(b => ({id: b.id, name: "batch: " + b.name}))];
+    const kinds = list => list.map(k => ({id: k, name: k}));
+    const press = (label, body) => {
+      const key = newKey(), out = el("button", label, {type: "button"});
+      out.onclick = async () => {
+        try { await act({request_key: key, ...body}); await show(current, true); }
+        catch (error) { note.textContent = error.message; }
+      };
+      return out;
+    };
+    main.append(el("h3", "Rules (first match wins)"));
+    main.append(table(["What", "Goes to"], found.rules.map(r => [
+      Object.entries(r.when).map(([k, v]) => k === "kind" ? v : k + " " + (byId[v] || v)).join(", "),
+      byId[r.to] || r.to])));
+    main.append(form([{name: "kind", label: "kind", options: kinds(["job", "return"])},
+      {name: "to", label: "goes to", options: [{id: "assignee", name: "the assignee"}, ...to]}], "Add rule",
+      (v, key) => act({route: "genero/rules", request_key: key,
+        rules: [...found.rules, {when: {kind: v.kind}, to: v.to}]})));
+    main.append(press("Clear rules", {route: "genero/rules", rules: []}),
+      press("Apply rules now", {route: "genero/run"}));
+    if (to.length) main.append(el("h3", "Send a note"), form([{name: "text", label: "note"},
+      {name: "to", label: "to", options: to}], "Route",
+      (v, key) => act({route: "genero/route", request_key: key, kind: "note", text: v.text, to: v.to})));
+    main.append(el("h3", "Routed"));
+    const order = ["failed", "unknown", "routed", "sent", "received", "accepted", "refused", "withdrawn"];
+    main.append(table(["State", "To", "What", "", ""], [...found.routes]
+      .sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))
+      .map(r => {
+        const actions = el("span");
+        const who = people.find(p => p.id === r.to);
+        if (!["accepted", "refused", "withdrawn"].includes(r.state)) {
+          // an agent is handed only tasks; it reads anything else from its own list
+          const sends = who && !r.held && (who.kind === "person" || who.kind === "outside"
+            || (who.kind === "agent" && r.kind === "task"));
+          if (sends && ["routed", "failed", "unknown"].includes(r.state))
+            actions.append(press(who.kind === "person" ? "Passed on" : "Deliver",
+              {route: "genero/deliver", to: r.to, ...(who.kind === "person" ? {by_hand: true} : {})}));
+          if (!r.held && ["sent", "received"].includes(r.state)) actions.append(press("Accepted", {route: "genero/ack", which: r.id, state: "accepted", on_behalf: true}));
+          actions.append(press("Withdraw", {route: "genero/withdraw", which: r.id, reason: "withdrawn"}));
+        }
+        return [r.held ? r.state + " (held: " + r.held + ")" : r.state, (r.name || "") + " " + r.code,
+          r.kind, r.text || jobText[r.item] || r.item_code, actions];
+      })));
   },
   async "Assign"(items) {
     const of = (...kinds) => items.filter(t => kinds.includes(t.kind));

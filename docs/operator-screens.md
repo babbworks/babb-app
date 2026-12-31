@@ -11,6 +11,8 @@ authority. `PLAN.md`'s separate store predates that decision.
 | Inventory | `inventory`, `add` | every thing by kind; add one |
 | Profile types | `profiles`, `include`, `exclude` | things gathered under a name |
 | Device | `devices`, `pair`, `unpair` | devices and who holds each |
+| Participants | `participants`, `enroll`, `unenroll` | who and what takes part in routing, each with a code; where, how much detail, how many |
+| Routing | `rules`, `rule-add`, `rule-clear`, `route`, `route-all`, `routing`, `deliver`, `answer`, `cancel` | what goes where, and whether it arrived |
 | Assign | `jobs`, `assign`, `send`, `screen`, `preview` | jobs; give one out; set up and preview the device screen |
 | Time | `time`, `hours`, `period` | time entered and totalled by week or pay period |
 | Money | `currency`, `phrases`, `enter`, `reverse`, `journal` | entries, journal, balances |
@@ -34,3 +36,12 @@ authority. `PLAN.md`'s separate store predates that decision.
     another; it is not measured.
 11. Every write carries the operator's signed claim. Because a claim differs each
     time, the station leaves the judging of retries to the Writer.
+
+## Routing
+
+Assemble's router, Genero, decides where things go (`docs/agreements/genero.md`
+there). Name a thing in Inventory (`person`, `device`, `agent` or `outside`),
+include it in Participants, then route to it, to a batch (a profile type) or by
+rule. Calls made: detail is full unless chosen; `answer` records the answer as
+given on the participant's behalf; rules added from the page match by kind
+only, the command line also by assignee, customer, place, project or profile.
