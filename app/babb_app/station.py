@@ -1,4 +1,5 @@
 """The one way to the records: Assemble's provider, signed as the owner."""
+import functools
 import json
 import os
 import pathlib
@@ -62,9 +63,17 @@ class Station:
         import viewer_auth
         self.provider, self.claims, self.viewer = \
             provider, bonjour_identity, viewer_auth
-        token = pathlib.Path(
-            config["token_file"]).expanduser().read_text().strip()
-        self.writer = backend.http_call(config["url"], token)
+        self.http_call = backend.http_call
+
+    @functools.cached_property
+    def writer(self):
+        """The Writer, reached with the token it is running with."""
+        path = pathlib.Path(self.config["token_file"]).expanduser()
+        try:
+            token = path.read_text().strip()
+        except FileNotFoundError:
+            raise Problem("the station is not running (babb-app up)")
+        return self.http_call(self.config["url"], token)
 
     def backend(self, path, body):
         """The station stands as Bonjour: every act it submits carries the

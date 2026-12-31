@@ -6,11 +6,11 @@ import os
 import pathlib
 import re
 import secrets
+import select
 import signal
 import socket
 import subprocess
 import sys
-import time
 
 from babb_app import web
 from babb_app.station import Problem, Station, config_path
@@ -45,7 +45,6 @@ def init(home, board, owner, port, assemble=None, stream=None,
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
         path.chmod(0o700)
     write_private(keys / "owner.key", os.urandom(32))
-    write_private(keys / "writer.token", secrets.token_hex(24).encode())
     config = {
         "board": board, "owner": owner, "url": f"http://127.0.0.1:{port}",
         "home": str(home), "workspace": str(home / "records"),
@@ -71,10 +70,7 @@ def port_of(config):
     return int(found[1])
 
 
-@contextlib.contextmanager
-def writer(station):
-    """Stream's Writer as a child process, stopped when we stop."""
-    config, port = station.config, port_of(station.config)
+def check_free(port):
     with socket.socket() as probe:
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
@@ -82,22 +78,40 @@ def writer(station):
         except OSError:
             raise Problem(f"port {port} is in use: is the station already "
                           "running?")
-    server = pathlib.Path(config["stream"]).expanduser() \
-        / "kernel/v0.1c/app/server.py"
+
+
+@contextlib.contextmanager
+def writer(station):
+    """Stream's Writer as a child process, stopped when we stop. Its token is
+    new for this run, and written down only once the port is the child's."""
+    config, port = station.config, port_of(station.config)
+    check_free(port)
+    app_dir = pathlib.Path(config["stream"]).expanduser() / "kernel/v0.1c/app"
     home = pathlib.Path(config["home"])
-    env = {**os.environ,
-           "STREAM_READER_TOKEN": pathlib.Path(
-               config["token_file"]).read_text().strip(),
+    token = secrets.token_hex(24)
+    env = {**os.environ, "STREAM_READER_TOKEN": token,
            "STREAM_BONJOUR_TRUSTED_KEYS":
                f"{config['owner']}={station.claims.public_key_hex(station.seed)}"}
+    ready, said = os.pipe()
     with open(home / "writer.log", "ab") as log:
         process = subprocess.Popen(
-            [sys.executable, "-I", "-B", str(server), config["workspace"],
-             "--port", str(port)], env=env, stdout=log, stderr=log)
+            [sys.executable, "-I", "-B",
+             str(pathlib.Path(__file__).with_name("writer_host.py")),
+             str(app_dir), config["workspace"], str(port), str(said)],
+            env=env, stdout=log, stderr=log, pass_fds=(said,))
+    os.close(said)
+    token_file = pathlib.Path(config["token_file"]).expanduser()
+    written = False
     try:
-        wait_for(process, port, home / "writer.log")
+        with open(ready, "rb", buffering=0) as pipe:
+            wait_for(pipe, home / "writer.log")
+        token_file.unlink(missing_ok=True)
+        write_private(token_file, token.encode())
+        written = True
         yield process
     finally:
+        if written:
+            token_file.unlink(missing_ok=True)
         process.terminate()
         try:
             process.wait(10)
@@ -106,15 +120,11 @@ def writer(station):
             process.wait()
 
 
-def wait_for(process, port, log):
-    deadline = time.monotonic() + 30
-    while time.monotonic() < deadline and process.poll() is None:
-        try:
-            socket.create_connection(("127.0.0.1", port), 0.2).close()
-            return
-        except OSError:
-            time.sleep(0.1)
-    raise Problem(f"the Writer did not start; see {log}")
+def wait_for(pipe, log):
+    """Only our child holds the other end: nothing else can say it is ready,
+    and its end closes if it dies."""
+    if not select.select([pipe], [], [], 30)[0] or pipe.read(5) != b"ready":
+        raise Problem(f"the Writer did not start; see {log}")
 
 
 def open_board(station):

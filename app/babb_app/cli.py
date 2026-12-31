@@ -383,7 +383,10 @@ def main(argv=None):
         config = load_config()
         # copying records needs no running Writer and no key
         needs_writer = args.run not in (back_up, status, timer, init, up)
-        return args.run(Station(config) if needs_writer else config, args)
+        if needs_writer:
+            config = Station(config)
+            config.writer  # say the station is down before anything is tried
+        return args.run(config, args)
     except (Problem, OSError, ValueError) as exc:
         print(f"refused: {exc}")
         return 1

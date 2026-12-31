@@ -6,7 +6,10 @@ import socket
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+import urllib.request
+from unittest import mock
 
 APP = pathlib.Path(__file__).resolve().parent.parent
 ASSEMBLE = os.environ.get("ASSEMBLE_REPO")
@@ -65,8 +68,8 @@ class Instance(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         secrets = self.home / "secrets"
         self.assertEqual(secrets.stat().st_mode & 0o777, 0o700)
-        for name in ("owner.key", "writer.token"):
-            self.assertEqual((secrets / name).stat().st_mode & 0o777, 0o600)
+        self.assertEqual((secrets / "owner.key").stat().st_mode & 0o777, 0o600)
+        self.assertFalse((secrets / "writer.token").exists())
         key = (secrets / "owner.key").read_bytes()
         self.assertNotIn(key.hex(), done.stdout)
         config = json.loads((self.root / "config.json").read_text())
@@ -89,6 +92,55 @@ class Instance(unittest.TestCase):
         self.assertIn("Yard", self.run_app("inventory").stdout)
         self.assertIn("never made", self.run_app("status").stdout)
         self.assertEqual(self.run_app("backup").returncode, 0)
+
+    def token(self):
+        path = self.home / "secrets/writer.token"
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        return path.read_text()
+
+    def test_the_writers_port_does_not_hand_out_the_token(self):
+        self.assertEqual(self.init().returncode, 0)
+        self.up()
+        url = json.loads((self.root / "config.json").read_text())["url"]
+        with urllib.request.urlopen(url + "/", timeout=10) as reply:
+            self.assertNotIn(self.token(), reply.read().decode())
+
+    def test_the_token_lasts_one_run(self):
+        self.assertEqual(self.init().returncode, 0)
+        process = self.up()
+        first = self.token()
+        self.stop(process)
+        self.assertFalse((self.home / "secrets/writer.token").exists())
+        self.up()
+        self.assertNotEqual(self.token(), first)
+
+    def test_a_port_taken_after_the_check_is_sent_nothing(self):
+        sys.path.insert(0, str(APP))
+        from babb_app import instance
+        from babb_app.station import Problem
+        token = self.root / "writer.token"
+        token.write_text("left by a run that crashed")
+        with socket.socket() as other:
+            other.bind(("127.0.0.1", 0))
+            other.listen()
+            other.settimeout(0.5)
+            station = types.SimpleNamespace(
+                seed=b"0" * 32,
+                claims=types.SimpleNamespace(
+                    public_key_hex=lambda seed: "0" * 64),
+                config={
+                    "url": f"http://127.0.0.1:{other.getsockname()[1]}",
+                    "stream": STREAM, "home": str(self.root), "owner": "me",
+                    "workspace": str(self.root / "records"),
+                    "token_file": str(token)})
+            with mock.patch.object(instance, "check_free", lambda port: None,
+                                   create=True):
+                with self.assertRaises((Problem, OSError)):
+                    with instance.writer(station):
+                        pass
+            with self.assertRaises(TimeoutError):
+                other.accept()
+        self.assertEqual(token.read_text(), "left by a run that crashed")
 
     def test_a_port_already_taken_is_said_not_shared(self):
         with socket.socket() as other:
