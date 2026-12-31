@@ -12,7 +12,7 @@ import socket
 import subprocess
 import sys
 
-from babb_app import web
+from babb_app import shell, web
 from babb_app.station import Problem, Station, config_path
 
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,47}")
@@ -158,7 +158,7 @@ def open_board(station):
         raise Problem(f"the board was not made: {made}")
 
 
-def up(config, web_port):
+def up(config, web_port, app=False):
     if not config.get("home"):
         raise Problem("no station here; make one with: babb-app init")
     station = Station(config)
@@ -170,6 +170,6 @@ def up(config, web_port):
     try:
         with writer(station):
             open_board(station)
-            web.run(station, web_port)
+            (shell if app else web).run(station, web_port)
     except KeyboardInterrupt:
         pass

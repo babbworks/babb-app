@@ -16,7 +16,7 @@ def short(ident):
 def boards(station):
     """Every board this station's Writer holds. A Writer without child
     boards cannot answer, and must not be asked to open one."""
-    reply = station.writer("/api/writer/boards", {})
+    reply = station.writer("/api/writer/boards/tree", {})
     if "boards" not in reply:
         raise Problem("this station's Stream has no child boards")
     return reply["boards"]
@@ -805,7 +805,7 @@ def init(config, args):
 
 
 def up(config, args):
-    instance.up(config, args.web_port)
+    instance.up(config, args.web_port, args.app)
     return 0
 
 
@@ -1029,7 +1029,9 @@ def parser():
             arg("--port", type=int, default=8765),
             arg("--assemble"), arg("--stream"), arg("--backup-dir"),
             arg("--bonjour"))
-    command("up", up, arg("--web-port", type=int, default=8777))
+    command("up", up, arg("--web-port", type=int, default=8777),
+            arg("--app", action="store_true",
+                help="serve the Stream app in place of the operator page"))
     command("serve", serve, arg("--port", type=int, default=8777))
     return top
 
