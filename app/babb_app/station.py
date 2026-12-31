@@ -103,7 +103,7 @@ class Station:
             board, owner, "export-assemble", {"board": board})
         return self._claimed(env)
 
-    def _send(self, route, body):
+    def _send(self, route, body, /):
         body.update(board=self.config["board"],
                     viewer_envelope=self._viewer_envelope())
         result = self.provider.handle(
@@ -113,13 +113,13 @@ class Station:
             result["reason"] += " (is the station running? babb-app up)"
         return result
 
-    def read(self, route, **body):
+    def read(self, route, /, **body):
         result = self._send(route, body)
         if result.get("status") != "read":
             raise Problem(f"{route}: {result.get('reason', result)}")
         return result
 
-    def act(self, route, **body):
+    def act(self, route, /, **body):
         """Write once. Pass the same request_key to repeat safely."""
         body.setdefault("request_key", "u" + uuid.uuid4().hex[:20])
         body.update(principal=self.config["owner"], declare_kinds=True)

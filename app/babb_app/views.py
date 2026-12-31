@@ -34,6 +34,20 @@ def find(items, wanted, what="thing"):
     return found[0]
 
 
+def code_of(ident):
+    from genero import core  # Assemble's router
+    return core.code_of(ident)
+
+
+def participants(station):
+    return station.read("genero/participants")["items"]
+
+
+def routing(station):
+    found = station.read("genero/list")
+    return {"routes": found["routes"], "rules": found["rules"]}
+
+
 def jobs(station):
     return station.read("jobs/list")["items"]
 

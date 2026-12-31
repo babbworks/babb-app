@@ -76,6 +76,138 @@ def unpair(station, args):
     return outcome(station.act("records/unpair", pairing=device["pairing"]))
 
 
+def participants(station, args):
+    for one in sorted(views.participants(station),
+                      key=lambda p: (p["kind"], p["name"])):
+        state = "not included"
+        if one["included"]:
+            state = ("inside" if one["inside"] else "outside") \
+                + f", {one['detail'] or 'full'}" \
+                + (f", {one['max_items']} items" if one["max_items"] else "")
+        print(f"{one['code']}  {one['kind']:8} {one['name']}  ({state})")
+    return 0
+
+
+def destination(station, wanted):
+    if wanted == "assignee":
+        return wanted
+    items = views.things(station)
+    for item in items:
+        if views.code_of(item["id"]) == wanted:
+            return item["id"]
+    return views.find(items, wanted)["id"]
+
+
+def enroll(station, args):
+    extra = {k: v for k, v in (
+        ("detail", args.detail), ("max_items", args.max_items),
+        ("max_bytes", args.max_bytes)) if v is not None}
+    if args.inside or args.outside:
+        extra["inside"] = bool(args.inside)
+    return outcome(station.act(
+        "genero/include", thing=destination(station, args.name), **extra))
+
+
+def unenroll(station, args):
+    return outcome(station.act(
+        "genero/exclude", thing=destination(station, args.name)))
+
+
+def said(rule, known):
+    when = "".join(f" {k}={known.get(v, v)}"
+                   for k, v in rule["when"].items() if k != "kind")
+    return (f"{rule['when']['kind']}{when} -> "
+            f"{known.get(rule['to'], rule['to'])}"
+            + (f" ({rule['detail']})" if rule.get("detail") else ""))
+
+
+def rules(station, args):
+    known = views.names(station)
+    for rule in views.routing(station)["rules"]:
+        print(said(rule, known))
+    return 0
+
+
+def rule_add(station, args):
+    when = {"kind": args.kind}
+    for key in ("assignee", "customer", "place", "project", "profile"):
+        if getattr(args, key):
+            when[key] = destination(station, getattr(args, key))
+    rule = {"when": when, "to": destination(station, args.to)}
+    if args.detail:
+        rule["detail"] = args.detail
+    return outcome(station.act(
+        "genero/rules", rules=views.routing(station)["rules"] + [rule]))
+
+
+def rule_clear(station, args):
+    return outcome(station.act("genero/rules", rules=[]))
+
+
+def route(station, args):
+    extra = {"public": True} if args.public else {}
+    if args.kind == "note":
+        extra["text"] = args.item
+    elif args.kind == "job":
+        extra["item"] = views.find(views.jobs(station), args.item, "job")["id"]
+    elif args.kind == "list":
+        extra["item"] = destination(station, args.item)
+    else:
+        extra["item"] = args.item  # the record's full id
+    if args.to:
+        extra["to"] = destination(station, args.to)
+    return outcome(station.act("genero/route", kind=args.kind, **extra))
+
+
+def route_all(station, args):
+    result = station.act("genero/run")
+    if result["status"] != "accepted":
+        return outcome(result)
+    print(f"routed {len(result['routes'])}")
+    for left in result["unrouted"]:
+        print(f"  waiting: {left['kind']} {short(left['item'])}  "
+              f"{left['rule']}")
+    return 0
+
+
+def routing(station, args):
+    found = sorted(views.routing(station)["routes"],
+                   key=lambda r: (r["name"] or "", r["state"]))
+    for one in found:
+        print(f"{one['name']} {one['code']}  {one['state']:9} {one['kind']}  "
+              f"{short(one['id'])}"
+              + (f"  held: {one['held']}" if one["held"] else "")
+              + (f"  {one['reason']}" if one["reason"] else ""))
+    if not found:
+        print("nothing routed")
+    return 0
+
+
+def found_route(station, wanted):
+    return views.find(views.routing(station)["routes"], wanted, "route")["id"]
+
+
+def deliver(station, args):
+    extra = {"by_hand": True} if args.by_hand else {}
+    result = station.act("genero/deliver",
+                         to=destination(station, args.to), **extra)
+    for one in result.get("delivered", []):
+        print(f"{short(one['route'])}  {one['state']}  {one['reason'] or ''}")
+    return outcome(result)
+
+
+def answer(station, args):
+    return outcome(station.act(
+        "genero/ack", route=found_route(station, args.route),
+        state=args.state, on_behalf=True))
+
+
+def cancel(station, args):
+    return outcome(station.act(
+        "genero/withdraw", route=found_route(station, args.route),
+        reason=args.reason))
+
+
 def jobs(station, args):
     known = views.names(station)
     for job in sorted(views.jobs(station), key=lambda j: j["due"]):
@@ -332,6 +464,29 @@ def parser():
     command("pair", pair, arg("device"), arg("person"), arg("public_key"),
             arg("--after", default="keep", choices=["keep", "clear"]))
     command("unpair", unpair, arg("device"))
+    levels = ["code", "names", "full"]
+    command("participants", participants)
+    command("enroll", enroll, arg("name"), arg("--detail", choices=levels),
+            arg("--inside", action="store_true"),
+            arg("--outside", action="store_true"),
+            arg("--max-items", type=int), arg("--max-bytes", type=int))
+    command("unenroll", unenroll, arg("name"))
+    command("rules", rules)
+    command("rule-add", rule_add, arg("kind"), arg("to"),
+            arg("--assignee"), arg("--customer"), arg("--place"),
+            arg("--project"), arg("--profile"),
+            arg("--detail", choices=levels))
+    command("rule-clear", rule_clear)
+    command("route", route, arg("kind"), arg("item"), arg("to", nargs="?"),
+            arg("--public", action="store_true"))
+    command("route-all", route_all)
+    command("routing", routing)
+    command("deliver", deliver, arg("to"),
+            arg("--by-hand", action="store_true"))
+    command("answer", answer, arg("route"),
+            arg("state", choices=["received", "accepted", "refused"]))
+    command("cancel", cancel, arg("route"),
+            arg("--reason", default="cancelled"))
     command("jobs", jobs)
     command("assign", assign, arg("instruction"),
             arg("--to", required=True),

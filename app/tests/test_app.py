@@ -80,6 +80,45 @@ class App(unittest.TestCase):
         self.assertEqual({ada, crew, tqt},
                          {t["id"] for t in views.things(self.station)})
 
+    def test_participants_are_named_included_and_routed_to(self):
+        for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),
+                           ("place", "Yard"), ("device", "tqt"),
+                           ("agent", "helper"), ("outside", "Partner")):
+            self.add(kind, name)
+        self.run_cli("pair", "tqt", "Ada", "cd" * 32)
+        self.assertEqual(self.run_cli("enroll", "tqt",
+                                      "--detail", "names")[0], 0)
+        self.assertEqual(self.run_cli("enroll", "helper")[0], 1)
+        self.assertEqual(self.run_cli("enroll", "helper", "--inside")[0], 0)
+        self.assertEqual(self.run_cli("enroll", "Partner", "--outside")[0], 0)
+        _, listed = self.run_cli("participants")
+        tqt = views.find(views.things(self.station), "tqt")["id"]
+        self.assertIn(views.code_of(tqt), listed)
+        self.assertIn("outside", listed)
+        self.run_cli("assign", "Fix the gate", "--to", "Ada", "--for",
+                     "Orchard Cafe", "--at", "Yard", "--due", "2026-12-31")
+        self.assertEqual(self.run_cli("rule-add", "job", "assignee")[0], 0)
+        self.assertIn("job -> assignee", self.run_cli("rules")[1])
+        self.assertEqual(self.run_cli("route-all")[0], 0)
+        _, routing = self.run_cli("routing")
+        self.assertIn("routed", routing)
+        self.assertIn("tqt", routing)
+        code, out = self.run_cli("route", "note", "Demo note", "Partner")
+        self.assertEqual(code, 1, out)
+        self.assertIn("public", out)
+        self.assertEqual(self.run_cli("route", "note", "Demo note",
+                                      "helper")[0], 0)
+        _, screen = self.run_cli("send", "tqt", "2026-12-31", "2026-12-31")
+        self.assertNotIn("Fix the gate", screen)  # names, not the text
+        self.assertIn("sent", self.run_cli("routing")[1])
+        route = next(r for r in views.routing(self.station)["routes"]
+                     if r["to"] == tqt)["id"]
+        self.assertEqual(self.run_cli("answer", route[7:19], "accepted")[0], 0)
+        self.assertIn("accepted", self.run_cli("routing")[1])
+        self.assertEqual(self.run_cli("unenroll", "tqt")[0], 0)
+        self.assertEqual(self.run_cli("route", "note", "Again", "tqt")[0], 1)
+        self.assertEqual(self.run_cli("rule-clear"), (0, "accepted\n"))
+
     def test_a_job_goes_out_and_its_report_is_reviewed(self):
         for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),
                            ("place", "Yard"), ("device", "tqt")):
@@ -303,11 +342,11 @@ class Web(unittest.TestCase):
             self.done = []
             self.asked = []
 
-        def act(self, route, **body):
+        def act(self, route, /, **body):
             self.done.append((route, body))
             return {"status": "accepted"}
 
-        def read(self, route, **body):
+        def read(self, route, /, **body):
             self.asked.append((route, body))
             return {"status": "read", "items": []}
 
@@ -341,6 +380,26 @@ class Web(unittest.TestCase):
         for token in (None, "wrong"):
             self.assertEqual(self.ask("/api/inventory", token=token)[0], 401)
         self.assertEqual(self.ask("/api/inventory")[0], 200)
+
+    def test_the_page_can_manage_participants_and_routing(self):
+        status, page, _ = self.ask("/", token=None)
+        self.assertIn(b"Participants", page)
+        self.assertIn(b"Routing", page)
+        for path in ("/api/participants", "/api/routing"):
+            self.assertEqual(self.ask(path, token=None)[0], 401)
+        self.assertEqual(self.ask("/api/participants")[0], 200)
+        for route, body in (
+                ("genero/include", {"thing": "t", "inside": False,
+                                    "detail": "code", "max_items": 3}),
+                ("genero/route", {"kind": "note", "text": "x", "to": "t",
+                                  "public": True}),
+                ("genero/run", {}),
+                ("genero/ack", {"which": "r", "state": "accepted",
+                                "on_behalf": True})):
+            status, _, _ = self.ask("/api/act", {"route": route, **body})
+            self.assertEqual(status, 200, route)
+        self.assertEqual(self.ask("/api/act", {
+            "route": "genero/sent", "route_id": "r"})[0], 400)
 
     def test_the_time_screen_can_read_hours_and_set_the_period(self):
         status, page, _ = self.ask("/", token=None)
