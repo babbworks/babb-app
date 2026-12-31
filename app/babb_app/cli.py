@@ -258,14 +258,15 @@ def device_send(station, args):
 
 
 def device_time(station, args):
-    ident = views.find(views.things(station), args.name)["id"]
+    ident = views.find(views.things(station, "device"), args.name,
+                       "device")["id"]
     if args.records == "-":
         records = device.read_records(sys.stdin)
     else:
         with open(args.records) as source:
             records = device.read_records(source)
     entered, problems = device.take_time(station, ident, args.name, records)
-    print(f"entered or already held: {entered}")
+    print(f"waiting for review, or already entered: {entered}")
     for one in problems:
         print(f"not entered {one}")
     return 2 if problems else 0

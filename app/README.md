@@ -40,8 +40,8 @@ person instead to send theirs without pairing.
 
 Sending restarts the device and adds its clock entry to its log. It holds 16
 jobs of 40 characters a field, kept until it loses power. Records of a minute or
-more become time reports, once each. They are entered by the station's owner and
-name the device in their text; they are not signed by the device.
+more become time reports, once each. The device does not sign them, so they wait
+in `incoming` until you `accept` them.
 
 ## Bonjour
 

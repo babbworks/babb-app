@@ -218,7 +218,7 @@ class App(unittest.TestCase):
         self.add("place", "Yard")
         self.assertEqual(self.run_cli("pair", "Pocket", "Ada", "ab" * 32)[0], 0)
         code, out = self.run_cli(
-            "assign", "Water | the plants and then every one of the beds",
+            "assign", "Water | the\rj0\x1b plants and then every one of the beds",
             "--to", "Ada", "--for", "Orchard Cafe", "--at", "Yard",
             "--due", "2026-12-31")
         self.assertEqual(code, 0, out)
@@ -234,7 +234,8 @@ class App(unittest.TestCase):
         self.assertEqual((day, customer, place), ("20818", "Orchard Cafe",
                                                   "Yard"))
         self.assertLessEqual(len(what), 40)
-        self.assertTrue(what.startswith("Water / the plants"), what)
+        self.assertTrue(what.startswith("Water / the j0  plants"), what)
+        self.assertNotIn("j0", got[3:])
 
         def record(key, start, end, **more):
             return {"key": key, "kind": "work", "open": 0, "start": start,
@@ -254,6 +255,10 @@ class App(unittest.TestCase):
         self.assertIn("Pocket", mine[0]["text"])
         local = datetime.datetime.fromtimestamp(at / 1000)
         self.assertIn(local.strftime("%Y-%m-%dT%H:%M"), json.dumps(mine[0]))
+        # the device has not signed it, so it waits for the owner's review
+        self.assertIn("Pocket", self.run_cli("incoming")[1])
+        self.assertEqual(self.run_cli("device", "time", "Ada", str(path))[0],
+                         1)
 
     def test_a_job_goes_out_and_its_report_is_reviewed(self):
         for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),

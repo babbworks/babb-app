@@ -22,8 +22,10 @@ DONE = ("accepted", "done", "closed", "cancelled")
 
 def fit(text, limit=FIELD):
     """What the device's screen and line format can take."""
-    return str(text or "").replace("|", "/").encode(
-        "ascii", "replace").decode().replace("\n", " ")[:limit]
+    plain = str(text or "").replace("|", "/").encode(
+        "ascii", "replace").decode()
+    # no control character may end a line early or reach the device
+    return "".join(c if " " <= c <= "~" else " " for c in plain)[:limit]
 
 
 def job_lines(station, device):
@@ -113,9 +115,14 @@ def take_time(station, device, name, records):
         start, end = one.get("start"), one.get("end")
         if one.get("open") or not start or not end or end - start < 60000:
             continue
+        said = {"kind": "time", "start": stamp(start), "end": stamp(end),
+                "text": f"{one.get('kind', 'work')} on {name}"}
+        # it came from the device and the device did not sign it, so
+        # Assemble holds it until the owner accepts it
         result = station.act(
-            "jobs/report", kind="time", start=stamp(start), end=stamp(end),
-            text=f"{one.get('kind', 'work')} on {name}",
+            "jobs/report", **said,
+            origin={"action": "report", "device": device,
+                    "record": one["key"], **said},
             request_key=f"tqt-{device[7:19]}-{one['key']}-{start}")
         if result["status"] == "accepted":
             entered += 1
