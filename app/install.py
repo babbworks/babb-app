@@ -17,7 +17,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 PARTS = {  # name -> folders wanted from its checkout
     "babb-app": ["app/babb_app"],
     "assemble": ["."],
-    "stream": ["kernel/v0.1c"],
+    # the Writer: its app and tools, the later seed it imports, and the
+    # reference kernel it judges with
+    "stream": ["kernel", "design/gen-spec-2-reference-pack"],
 }
 # the installed copy uses its own code unless told otherwise
 COMMAND = """#!/bin/sh

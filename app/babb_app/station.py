@@ -1,4 +1,5 @@
 """The one way to the records: Assemble's provider, signed as the owner."""
+import functools
 import json
 import os
 import pathlib
@@ -9,16 +10,24 @@ import uuid
 NAMES = ("assemble", "stream", "url", "token_file", "key_file", "board",
          "owner")
 # only backup and status use these
-SETTINGS = ("workspace", "backup_dir", "max_loss_hours", "keep")
+SETTINGS = ("home", "workspace", "backup_dir", "max_loss_hours", "keep")
+# where Assemble's services keep what they make, under the station's home
+KEPT = {"ASSEMBLE_STATION_KEY": "secrets/station.key",
+        "ASSEMBLE_REGISTER_DIR": "registers",
+        "ASSEMBLE_REPORT_DIR": "reports"}
 
 
 class Problem(Exception):
     """Something the operator has to put right."""
 
 
-def load_config():
-    path = pathlib.Path(os.environ.get(
+def config_path():
+    return pathlib.Path(os.environ.get(
         "BABB_CONFIG", "~/.config/babb-app/config.json")).expanduser()
+
+
+def load_config():
+    path = config_path()
     try:
         config = json.loads(path.read_text()) if path.is_file() else {}
         if not isinstance(config, dict):
@@ -41,6 +50,10 @@ class Station:
         if key.stat().st_mode & 0o077:
             raise Problem(f"{key} must be readable by you only (chmod 600)")
         self.seed = key.read_bytes()
+        if config.get("home"):
+            for name, part in KEPT.items():
+                os.environ.setdefault(
+                    name, str(pathlib.Path(config["home"]) / part))
         assemble = pathlib.Path(config["assemble"]).expanduser()
         app = pathlib.Path(config["stream"]).expanduser() / "kernel/v0.1c/app"
         sys.path[:0] = [str(assemble / "provider"), str(app)]
@@ -50,9 +63,17 @@ class Station:
         import viewer_auth
         self.provider, self.claims, self.viewer = \
             provider, bonjour_identity, viewer_auth
-        token = pathlib.Path(
-            config["token_file"]).expanduser().read_text().strip()
-        self.writer = backend.http_call(config["url"], token)
+        self.http_call = backend.http_call
+
+    @functools.cached_property
+    def writer(self):
+        """The Writer, reached with the token it is running with."""
+        path = pathlib.Path(self.config["token_file"]).expanduser()
+        try:
+            token = path.read_text().strip()
+        except FileNotFoundError:
+            raise Problem("the station is not running (babb-app up)")
+        return self.http_call(self.config["url"], token)
 
     def backend(self, path, body):
         """The station stands as Bonjour: every act it submits carries the
@@ -85,8 +106,12 @@ class Station:
     def _send(self, route, body):
         body.update(board=self.config["board"],
                     viewer_envelope=self._viewer_envelope())
-        return self.provider.handle(
+        result = self.provider.handle(
             {"path": f"/api/{route}", "body": body}, backend=self.backend)
+        if result.get("status") == "unknown" \
+                and "backend" in str(result.get("reason")):
+            result["reason"] += " (is the station running? babb-app up)"
+        return result
 
     def read(self, route, **body):
         result = self._send(route, body)
