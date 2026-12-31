@@ -122,6 +122,18 @@ class Instance(unittest.TestCase):
         first = self.run_app("--at", "demo", "inventory").stdout
         self.assertIn("Demo Cafe", first)
         self.assertNotIn("North", first)
+        # the pin cannot be moved by hand, and a moved one is put back
+        moved = self.run_app("bonjour", "scope", "pin", "yard")
+        self.assertEqual(moved.returncode, 1, moved.stdout)
+        kept = self.home / "bonjour" / "config.json"
+        state = json.loads(kept.read_text())
+        state["scope_pin"]["board"] = "yard"
+        kept.write_text(json.dumps(state))
+        self.assertEqual(self.run_app(
+            "--at", "demo", "add", "customer", "Demo Deli").returncode, 0)
+        self.assertNotIn("Demo Deli", self.run_app("inventory").stdout)
+        self.assertEqual(self.run_app("bonjour", "send").returncode, 0)
+        self.assertNotIn("Ann", self.run_app("inventory").stdout)
         unnamed = self.run_app("--at", "demo", "add", "asset")
         self.assertEqual(unnamed.returncode, 0, unnamed.stdout)
 

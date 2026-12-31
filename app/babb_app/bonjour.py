@@ -63,6 +63,13 @@ def setup(config):
 
 def run(config, args):
     setup(config)
+    if "scope" in args[:-1] and args[args.index("scope") + 1] != "show":
+        raise Problem("Bonjour stays on the station's first board")
+    if "send" in args:  # whatever the pin says now, put it back first
+        pinned = _run(config, ["scope", "pin", home_board(config),
+                               "registry"])
+        if pinned.returncode:
+            raise Problem(f"Bonjour: {pinned.stderr or pinned.stdout}")
     return _run(config, args)
 
 
