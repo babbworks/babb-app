@@ -115,8 +115,14 @@ class Instance(unittest.TestCase):
             self.assertEqual(switched.returncode, 0,
                              switched.stdout + switched.stderr)
         self.assertEqual(self.run_app("add", "place", "North").returncode, 0)
-        self.assertIn("North", self.run_app("inventory").stdout)
-        unnamed = self.run_app("add", "asset")
+        there = self.run_app("inventory").stdout
+        self.assertIn("North", there)
+        for elsewhere in ("Ann", "Demo Cafe"):  # nothing is carried over
+            self.assertNotIn(elsewhere, there)
+        first = self.run_app("--at", "demo", "inventory").stdout
+        self.assertIn("Demo Cafe", first)
+        self.assertNotIn("North", first)
+        unnamed = self.run_app("--at", "demo", "add", "asset")
         self.assertEqual(unnamed.returncode, 0, unnamed.stdout)
 
     def test_the_page_address_is_read_from_a_private_file(self):

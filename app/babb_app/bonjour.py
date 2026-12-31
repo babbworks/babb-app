@@ -38,6 +38,12 @@ def _run(config, args):
         env=env, capture_output=True, text=True, timeout=120)
 
 
+def home_board(config):
+    """The one board Bonjour sends to. Its pin is never moved: Bonjour counts
+    what is sent per board, so another board would be sent everything."""
+    return config.get("first_board") or config["board"]
+
+
 def setup(config):
     """Once: Bonjour's state, with the station's key, board and operator."""
     state = folder(config)
@@ -48,7 +54,7 @@ def setup(config):
             pathlib.Path(config["key_file"]).expanduser().read_bytes())
     for args in (["init", "--operator", config["owner"],
                   "--provider-url", config["url"]],
-                 ["scope", "pin", config["board"], "registry"]):
+                 ["scope", "pin", home_board(config), "registry"]):
         done = _run(config, args)
         if done.returncode:
             raise Problem(f"Bonjour: {done.stderr or done.stdout}")
@@ -83,10 +89,6 @@ def add(config, kind, name, request_key):
         made[request_key] = {"id": born["id"], "number": born["number"]}
         private(kept, json.dumps(made).encode())
     thing = made[request_key]
-    # setup pinned the first board; send to the one being worked on
-    pinned = run(config, ["scope", "pin", config["board"], "registry"])
-    if pinned.returncode:
-        raise Problem(f"Bonjour: {pinned.stderr or pinned.stdout}")
     sent = answer(config, ["send"])
     result = {"status": "accepted", "thing": thing["id"],
               "number": thing["number"]}

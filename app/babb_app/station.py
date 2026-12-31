@@ -36,6 +36,8 @@ def load_config():
             raise ValueError
     except ValueError:
         raise Problem(f"{path} is not a JSON object of settings")
+    if config.get("board"):  # before any override says otherwise
+        config.setdefault("first_board", config["board"])
     for name in NAMES + SETTINGS:
         if os.environ.get("BABB_" + name.upper()):
             config[name] = os.environ["BABB_" + name.upper()]
@@ -138,7 +140,9 @@ class Station:
         self.wrote = True
         body.setdefault("request_key", "u" + uuid.uuid4().hex[:20])
         if route == "records/create" and self.config.get("bonjour") \
-                and self.config.get("home") and "origin" not in body:
+                and self.config.get("home") and "origin" not in body \
+                and self.config.get("first_board") \
+                in (None, self.config["board"]):
             return self._add_through_bonjour(body)
         body.update(principal=self.config["owner"], declare_kinds=True)
         return self._send(route, body)
