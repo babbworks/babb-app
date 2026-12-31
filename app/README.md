@@ -127,3 +127,10 @@ nothing installed.
 `babb-app screen 20 4 --device tqt --show customer,instruction,due` saves how
 jobs read on a device; without `--device` it is the board's setup. `preview`
 shows the result, or tries other sizes, and records nothing.
+
+## The Stream app
+
+`babb-app up --app` serves the Stream app in place of the operator page: top
+navigation, a board switcher shared with `babb-app board use`, Home, and
+Dispatch as a form. It needs a Stream checkout with child boards and
+`app/screens/`. The address is printed, and kept in `secrets/app.url`.

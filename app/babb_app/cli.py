@@ -6,20 +6,11 @@ import sys
 import pathlib
 
 from babb_app import backup, bonjour, device, instance, views, web
-from babb_app.station import Problem, Station, load_config, config_path
+from babb_app.station import (Problem, Station, boards, load_config, use_board)
 
 
 def short(ident):
     return ident.removeprefix("sha256:")[:12]
-
-
-def boards(station):
-    """Every board this station's Writer holds. A Writer without child
-    boards cannot answer, and must not be asked to open one."""
-    reply = station.writer("/api/writer/boards/tree", {})
-    if "boards" not in reply:
-        raise Problem("this station's Stream has no child boards")
-    return reply["boards"]
 
 
 def board_add(station, args):
@@ -56,13 +47,7 @@ def board_list(station, args):
 
 
 def board_use(station, args):
-    if args.name not in {r["board"] for r in boards(station)}:
-        raise Problem(f"no board {args.name}")
-    path = config_path()
-    kept = json.loads(path.read_text())
-    kept.setdefault("first_board", kept.get("board"))
-    kept["board"] = args.name
-    path.write_text(json.dumps(kept, indent=2) + "\n")
+    use_board(station, args.name)
     print(f"now on {args.name}")
     return 0
 

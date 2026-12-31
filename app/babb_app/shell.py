@@ -11,7 +11,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from babb_app.station import Problem
+from babb_app.station import Problem, boards, load_config, use_board
 
 MAX_BODY = 1 << 20
 CAS = "/api/writer/cas/read"
@@ -50,9 +50,10 @@ def page(station):
     html = html.replace("'morgen'", "window.STATION_OWNER") \
         .replace("let serviceBoard='babb-work'",
                  "let serviceBoard=window.STATION_BOARD")
-    here = "".join(
-        f"window.STATION_{name.upper()}={script_text(station.config[name])};"
-        for name in ("board", "owner"))
+    # read afresh: the command line may have switched since we started
+    current = load_config().get("board") or station.config["board"]
+    here = (f"window.STATION_BOARD={script_text(current)};"
+            f"window.STATION_OWNER={script_text(station.config['owner'])};")
     head = KEYED + f"<script>{here}</script>"
     tail = "".join(f'<script src="{path}"></script>'
                    for path in screens(station))
@@ -192,6 +193,16 @@ def make_server(station, port, key):
                 if self.path == "/api/assemble/status":
                     return self.reply(200, {"configured": True,
                                             "station": True})
+                if self.path == "/api/station/board":
+                    name = str(body.get("board") or "")
+                    use_board(station, name)
+                    station.config["board"] = name
+                    return self.reply(200, {"board": name})
+                if self.path == "/api/writer/boards/awaiting":
+                    body = {"claims": {
+                        r["board"]: proof(station, self.path,
+                                          {"board": r["board"]})
+                        for r in boards(station)}}
                 if self.path == "/api/assemble/call":
                     asked = body.get("body")
                     if not isinstance(asked, dict):

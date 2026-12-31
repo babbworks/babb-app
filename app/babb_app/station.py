@@ -44,6 +44,26 @@ def load_config():
     return config
 
 
+def boards(station):
+    """Every board this station's Writer holds. A Writer without child
+    boards cannot answer, and must not be asked to open one."""
+    reply = station.writer("/api/writer/boards/tree", {})
+    if "boards" not in reply:
+        raise Problem("this station's Stream has no child boards")
+    return reply["boards"]
+
+
+def use_board(station, name):
+    """The one current board, for the command line and the app alike."""
+    if name not in {r["board"] for r in boards(station)}:
+        raise Problem(f"no board {name}")
+    path = config_path()
+    kept = json.loads(path.read_text())
+    kept.setdefault("first_board", kept.get("board"))
+    kept["board"] = name
+    path.write_text(json.dumps(kept, indent=2) + "\n")
+
+
 class Station:
     def __init__(self, config):
         missing = [n for n in NAMES if not config.get(n)]

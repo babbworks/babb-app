@@ -8,7 +8,7 @@ import urllib.request
 
 import test_app
 
-from babb_app import shell
+from babb_app import shell, station
 
 KEY = "page-key"
 
@@ -79,6 +79,27 @@ class Shell(unittest.TestCase):
         for path in ("/screens/../server.py", "/screens/%2e%2e/server.py",
                      "/screens/nothing.js", "/server.py"):
             self.assertEqual(self.get(path)[0], 404, path)
+
+    def test_switching_board_is_shared_with_the_command_line(self):
+        child = self.board + "-yard"
+        status, out = self.post("/api/writer/provision", {
+            "board": child, "owner": "morgen", "parent": self.board})
+        self.assertEqual(status, 200, out)
+        status, out = self.post("/api/station/board", {"board": child})
+        self.assertEqual(status, 200, out)
+        self.assertEqual(station.load_config()["board"], child)
+        self.assertIn(f'window.STATION_BOARD="{child}"', self.get("/")[1])
+        self.assertEqual(
+            self.post("/api/station/board", {"board": "no-such"})[0], 400)
+
+    def test_awaiting_me_needs_no_pasted_proof(self):
+        digest = self.ask()
+        self.assemble("dispatch/assign", capture_digest=digest, agent="claude",
+                      topic="stream", sensitivity="private", request_key="a1")
+        status, out = self.post("/api/writer/boards/awaiting", {})
+        self.assertEqual(status, 200, out)
+        mine = [r for r in json.loads(out)["boards"] if r["name"] == self.board]
+        self.assertEqual(mine[0]["status"], "verified", out)
 
     def test_it_needs_the_page_key_and_the_right_host(self):
         body = {"board": self.board}
