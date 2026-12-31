@@ -12,11 +12,45 @@ services and this command line and page.
 `init` never overwrites. `up` runs until stopped; use other commands in a second
 terminal. Backups leave out `secrets/`, so keep a copy of `owner.key` yourself.
 
+## Commands
+
+`babb-app --help` lists them all; `--json` before a command prints what is read
+as JSON. Things can be named by name, short code or id.
+
+| For | Commands |
+|---|---|
+| things | `add`, `show`, `rename`, `alias`, `same`, `unsame`, `inventory`, `include`, `pair` |
+| work | `assign`, `jobs`, `ack`, `incoming`, `accept`, `refuse`, `schedule`, `generate`, `delegate`, `review-rule`, `report` |
+| routing | `enroll`, `rules`, `route`, `routing`, `mine`, `deliver`, `answer`, `cancel` |
+| anything else | `op <service>/<operation> name=text name:=json` |
+
+Exit status: 0 done, 1 refused, 2 partial or unknown (look before retrying).
+
+A participant works its own list with `mine <name>` and
+`answer <route> accepted --as <name>`.
+
+## Bonjour
+
+`init --bonjour <checkout>` puts Bonjour under the station, with the station's
+key, board and owner, so both know a thing by one id. Everything added is made
+in Bonjour and sent to the board. `babb-app bonjour <words>` runs its own
+commands; those that make or name things work while the station is down, and
+`babb-app bonjour send` passes them on. A thing made only through Assemble
+(`op records/create` without Bonjour) is not known to Bonjour.
+
+## Running as a service
+
+`babb-app service` writes a systemd user unit and leaves it off. The service
+keeps the page's address out of the log: `babb-app url` prints it.
+`ASSEMBLE_OUTSIDE_DIR` is `<station>/outbox`: what is routed to an outside
+participant is left there as a file.
+
 Settings, from `~/.config/babb-app/config.json` or `BABB_<NAME>` variables:
 
 | Name | Meaning |
 |---|---|
 | `assemble`, `stream` | paths to the two checkouts |
+| `bonjour` | path to the Bonjour checkout, if used |
 | `url`, `token_file` | the Writer and the file holding its token |
 | `board`, `owner` | the board and its owner's name |
 | `key_file` | the owner's 32-byte signing seed, mode 0600 |
@@ -46,7 +80,7 @@ receipts and logs agree. Nothing runs these on a schedule until you set one up.
     python3 app/install.py --assemble <checkout> --stream <checkout>
 
 Copies the three codebases at their current commits to `~/.local/opt/babb-app`
-and writes `~/.local/bin/babb-app`. Changing a checkout afterwards changes
+and writes `~/.local/bin/babb-app`. `--bonjour <checkout>` copies Bonjour too. Changing a checkout afterwards changes
 nothing installed.
 
 ## Screens

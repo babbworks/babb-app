@@ -1,9 +1,10 @@
 """Command line: everything the page can do."""
 import argparse
 import datetime
+import json
 import pathlib
 
-from babb_app import backup, instance, views
+from babb_app import backup, bonjour, instance, views, web
 from babb_app.station import Problem, Station, load_config
 
 
@@ -16,10 +17,20 @@ def outcome(result, note=""):
         print(f"accepted {note}".rstrip())
         return 0
     print(f"{result['status']}: {result.get('reason') or result}")
-    return 1
+    # refused is certain; partial and unknown need looking at
+    return 1 if result["status"] == "refused" else 2
+
+
+def as_json(args, value):
+    """Print it for a program to read, when asked to."""
+    if args.json:
+        print(json.dumps(value, indent=1, default=str))
+    return args.json
 
 
 def inventory(station, args):
+    if as_json(args, {"items": views.things(station)}):
+        return 0
     kind = None
     for item in sorted(views.things(station),
                        key=lambda t: (t["kind"], t["name"])):
@@ -31,8 +42,10 @@ def inventory(station, args):
 
 
 def add(station, args):
-    result = station.act("records/create", kind=args.kind, name=args.name)
-    return outcome(result, result.get("thing", ""))
+    result = station.act("records/create", kind=args.kind,
+                         name=" ".join(args.name))
+    said = " ".join(filter(None, (result.get("number"), result.get("thing"))))
+    return outcome(result, said)
 
 
 def profiles(station, args):
@@ -77,6 +90,8 @@ def unpair(station, args):
 
 
 def participants(station, args):
+    if as_json(args, {"items": views.participants(station)}):
+        return 0
     for one in sorted(views.participants(station),
                       key=lambda p: (p["kind"], p["name"])):
         state = "not included"
@@ -122,6 +137,8 @@ def said(rule, known):
 
 
 def rules(station, args):
+    if as_json(args, {"rules": views.routing(station)["rules"]}):
+        return 0
     known = views.names(station)
     for rule in views.routing(station)["rules"]:
         print(said(rule, known))
@@ -171,6 +188,8 @@ def route_all(station, args):
 
 
 def routing(station, args):
+    if as_json(args, views.routing(station)):
+        return 0
     found = sorted(views.routing(station)["routes"],
                    key=lambda r: (r["name"] or "", r["state"]))
     for one in found:
@@ -197,9 +216,11 @@ def deliver(station, args):
 
 
 def answer(station, args):
+    who = {"by": destination(station, args.by)} if args.by \
+        else {"on_behalf": True}
     return outcome(station.act(
         "genero/ack", route=found_route(station, args.route),
-        state=args.state, on_behalf=True))
+        state=args.state, **who))
 
 
 def cancel(station, args):
@@ -208,7 +229,166 @@ def cancel(station, args):
         reason=args.reason))
 
 
+def mine(station, args):
+    """What one participant has waiting, for it to read and answer."""
+    ident = destination(station, args.name)
+    jobs = {j["id"]: j["instruction"] for j in views.jobs(station)}
+    waiting = [r for r in views.routing(station)["routes"]
+               if r["to"] == ident and not r["held"]
+               and r["state"] not in ("accepted", "refused", "withdrawn")]
+    if as_json(args, {"routes": waiting}):
+        return 0
+    for one in waiting:
+        print(f"{short(one['id'])}  {one['state']:9} {one['kind']}  "
+              f"{one['text'] or jobs.get(one['item']) or one['item_code']}")
+    if not waiting:
+        print("nothing waiting")
+    return 0
+
+
+def show(station, args):
+    ident = views.find(views.things(station), args.name)["id"]
+    item = station.read("records/get", thing=ident)["item"]
+    item["code"] = views.code_of(ident)
+    if as_json(args, item):
+        return 0
+    known = views.names(station)
+    print(f"{item['name']}  {item['code']}  {item['kind']}")
+    print(f"  id {ident}")
+    if item["aliases"]:
+        print("  also called " + ", ".join(item["aliases"]))
+    if item.get("merged"):
+        print("  includes " + ", ".join(map(views.code_of, item["merged"])))
+    if item.get("members"):
+        print("  holds " + ", ".join(known.get(m, m)
+                                     for m in item["members"]))
+    if item.get("paired_to"):
+        print(f"  held by {known.get(item['paired_to'])}")
+    return 0
+
+
+def named(station, wanted):
+    return views.find(views.things(station), wanted)["id"]
+
+
+def rename(station, args):
+    return outcome(station.act(f"records/{args.command}",
+                               thing=named(station, args.name), name=args.new))
+
+
+def same(station, args):
+    result = station.act("records/same", thing=named(station, args.name),
+                         into=named(station, args.into))
+    return outcome(result, result.get("act", {}).get("act_digest", ""))
+
+
+def unsame(station, args):
+    return outcome(station.act("records/unsame", same=args.id))
+
+
+def ack(station, args):
+    job = views.find(views.jobs(station), args.job, "job")["id"]
+    return outcome(station.act("jobs/ack", job=job))
+
+
+def review_rule(station, args):
+    extra = {"self_review": args.self_review} if args.self_review else {}
+    return outcome(station.act("jobs/rule", review=args.review, **extra))
+
+
+def delegate(station, args):
+    result = station.act(
+        "jobs/delegate", person=named(station, args.person),
+        rights=args.rights)
+    return outcome(result, result.get("act", {}).get("act_digest", ""))
+
+
+def undelegate(station, args):
+    return outcome(station.act("jobs/undelegate", delegation=args.id))
+
+
+def schedule(station, args):
+    extra = {"end": args.end} if args.end else {}
+    result = station.act(
+        "jobs/schedule", instruction=args.instruction,
+        assignee=named(station, args.to),
+        customer=named(station, args.customer),
+        place=named(station, args.place), every=args.every,
+        start=args.start, **extra)
+    return outcome(result, result.get("act", {}).get("act_digest", ""))
+
+
+def generate(station, args):
+    return outcome(station.act("jobs/generate", schedule=args.schedule,
+                               start=args.start, end=args.end))
+
+
+def report(station, args):
+    result = station.act("report/make", start=args.start, end=args.end)
+    if result.get("text"):
+        print(result["text"], end="")
+    return outcome(result, result.get("file", ""))
+
+
+READING = {
+    "records/list", "records/get", "jobs/list", "jobs/reports", "jobs/hours",
+    "money/journal", "sync/preview", "genero/list", "genero/participants",
+    "genero/outbox", "register/digest", "register/rows", "register/export",
+    "tracking/list", "tracking/item", "tracking/awaiting", "tracking/export",
+    "publishing/list", "filing/list", "preparation/list", "review/list",
+    "returns/list", "dispatch/list", "logger/list", "logger/read",
+    "questions/list", "questions/read", "registry/list", "registry/describe",
+    "registry/verify"}
+
+
+def op(station, args):
+    """Any of Assemble's operations, for what has no command of its own."""
+    route = args.operation
+    if route.startswith("writer/") \
+            or f"/api/{route}" not in station.provider.ALLOWED:
+        raise Problem(f"no operation {route}")
+    body = {}
+    for pair in args.fields:
+        name, found, value = pair.partition("=")
+        if not found or not name.rstrip(":"):
+            raise Problem("fields are name=text or name:=json")
+        body[name.rstrip(":")] = json.loads(value) if name.endswith(":") \
+            else value
+    if set(body) & {"board", "principal", "viewer_envelope", "identity"}:
+        raise Problem("the station sets the board and who you are")
+    result = station._send(route, body) if route in READING \
+        else station.act(route, **body)
+    print(json.dumps(result, indent=1, default=str))
+    status = result.get("status") if isinstance(result, dict) else None
+    return {None: 0, "read": 0, "accepted": 0, "refused": 1}.get(status, 2)
+
+
+def run_bonjour(config, args):
+    done = bonjour.run(config, args.words)
+    print(done.stdout, end="")
+    print(done.stderr, end="")
+    return done.returncode
+
+
+def url(config, args):
+    kept = web.address_file(config)
+    if not kept or not kept.is_file():
+        raise Problem("the page is not being served (babb-app up)")
+    print(kept.read_text().strip())
+    return 0
+
+
+def service(config, args):
+    path = instance.write_service(args.program, args.into, args.web_port)
+    print(f"wrote {path}\nNothing is switched on. To start at login:\n"
+          "  systemctl --user daemon-reload\n"
+          "  systemctl --user enable --now babb-station.service")
+    return 0
+
+
 def jobs(station, args):
+    if as_json(args, {"items": views.jobs(station)}):
+        return 0
     known = views.names(station)
     for job in sorted(views.jobs(station), key=lambda j: j["due"]):
         print(f"{job['due']}  {job['status']:12} {job['instruction']}  "
@@ -276,6 +456,8 @@ def screen(station, args):
 
 def incoming(station, args):
     waiting = views.incoming(station)
+    if as_json(args, waiting):
+        return 0
     for report in waiting["reports"]:
         print(f"report {short(report['id'])}  {report['kind']}: "
               f"{report['text']}")
@@ -340,6 +522,8 @@ def hours(station, args):
     total = station.read(
         "jobs/hours", on=args.on or datetime.date.today().isoformat(),
         **extra)
+    if as_json(args, total):
+        return 0
     print(f"{total['start']} to {total['end']}: {clock(total['minutes'])}"
           + (f"  ({clock(total['waiting'])} waiting)"
              if total["waiting"] else ""))
@@ -389,6 +573,8 @@ def reverse(station, args):
 def journal(station, args):
     days = {k: v for k, v in (("start", args.start), ("end", args.end)) if v}
     book = station.read("money/journal", **days)
+    if as_json(args, book):
+        return 0
     code = book["currency"] or ""
     for entry in book["entries"]:
         debit, credit = entry["legs"]
@@ -423,7 +609,8 @@ def status(config, args):
 
 def init(config, args):
     path = instance.init(args.home, args.board, args.owner, args.port,
-                         args.assemble, args.stream, args.backup_dir)
+                         args.assemble, args.stream, args.backup_dir,
+                         args.bonjour)
     print(f"station made. Settings: {path}\n"
           "Start it with: babb-app up\n"
           "Keep a copy of secrets/owner.key somewhere safe: backups leave "
@@ -437,17 +624,61 @@ def up(config, args):
 
 
 def serve(station, args):
-    from babb_app import web
     web.run(station, args.port)
     return 0
 
 
+HELP = {
+    "inventory": "every thing by kind", "add": "make a thing",
+    "show": "one thing by name, code or id", "rename": "give a new name",
+    "alias": "add another name", "same": "say two are one thing",
+    "unsame": "take that back", "profiles": "profile types and what they hold",
+    "include": "put a thing in a profile type",
+    "exclude": "take it out again", "devices": "devices and who holds them",
+    "pair": "pair a device with a person", "unpair": "end a pairing",
+    "participants": "who and what takes part in routing",
+    "enroll": "include a participant and set what it receives",
+    "unenroll": "stop routing to a participant",
+    "rules": "the routing rules", "rule-add": "add a routing rule",
+    "rule-clear": "remove all routing rules", "route": "send one item",
+    "route-all": "apply the rules to what is not yet routed",
+    "routing": "what is waiting, delivered or failed",
+    "mine": "what one participant has waiting",
+    "deliver": "hand over what waits for a destination",
+    "answer": "received, accepted or refused",
+    "cancel": "withdraw a route", "jobs": "jobs and their state",
+    "assign": "give out a job", "ack": "acknowledge a job",
+    "review-rule": "whether reports wait for review",
+    "delegate": "let a person assign or accept",
+    "undelegate": "take a delegation back",
+    "schedule": "work that repeats", "generate": "make its jobs for a period",
+    "send": "send a device its work", "preview": "how that would read",
+    "screen": "set up a device's screen", "period": "week or pay period",
+    "time": "enter time worked", "hours": "time totalled",
+    "report": "an account of a period, written to a private file",
+    "currency": "the board's currency", "phrases": "kinds of money entry",
+    "enter": "enter money", "reverse": "reverse an entry",
+    "journal": "entries and balances", "incoming": "what waits for review",
+    "accept": "accept what waits", "refuse": "refuse it",
+    "op": "any Assemble operation: service/operation name=value",
+    "bonjour": "Bonjour's own commands, under this station",
+    "backup": "copy the records", "status": "when the last copy was made",
+    "timer": "write the backup timer", "init": "make a new station",
+    "up": "run the station", "serve": "serve the page only",
+    "url": "the address of the page", "service": "write the login service",
+}
+
+
 def parser():
     top = argparse.ArgumentParser(prog="babb-app")
-    commands = top.add_subparsers(dest="command", required=True)
+    top.add_argument("--json", action="store_true",
+                     help="print what is read as JSON")
+    commands = top.add_subparsers(dest="command", required=True,
+                                  metavar="command")
 
     def command(name, run, *arguments):
-        sub = commands.add_parser(name)
+        sub = commands.add_parser(name, help=HELP[name],
+                                  description=HELP[name])
         sub.set_defaults(run=run)
         for flags, options in arguments:
             sub.add_argument(*flags, **options)
@@ -456,7 +687,36 @@ def parser():
         return flags, options
 
     command("inventory", inventory)
-    command("add", add, arg("kind"), arg("name"))
+    command("add", add, arg("kind"), arg("name", nargs="*"))
+    command("show", show, arg("name"))
+    for name in ("rename", "alias"):
+        command(name, rename, arg("name"), arg("new"))
+    command("same", same, arg("name"), arg("into"))
+    command("unsame", unsame, arg("id"))
+    command("mine", mine, arg("name"))
+    command("ack", ack, arg("job"))
+    command("review-rule", review_rule, arg("review"),
+            arg("--self-review", dest="self_review"))
+    command("delegate", delegate, arg("person"),
+            arg("rights", nargs="+", choices=["assign", "accept"]))
+    command("undelegate", undelegate, arg("id"))
+    command("schedule", schedule, arg("instruction"),
+            arg("--to", required=True),
+            arg("--for", dest="customer", required=True),
+            arg("--at", dest="place", required=True),
+            arg("--every", required=True, choices=["day", "week"]),
+            arg("--start", required=True), arg("--end"))
+    command("generate", generate, arg("schedule"), arg("start"), arg("end"))
+    command("report", report, arg("start"), arg("end"))
+    command("op", op, arg("operation"), arg("fields", nargs="*"))
+    command("bonjour", run_bonjour,
+            arg("words", nargs=argparse.REMAINDER))
+    command("url", url)
+    command("service", service,
+            arg("--into", default="~/.config/systemd/user"),
+            arg("--program", default=str(
+                pathlib.Path("~/.local/bin/babb-app").expanduser())),
+            arg("--web-port", type=int, default=8777))
     command("profiles", profiles)
     for name in ("include", "exclude"):
         command(name, member, arg("profile"), arg("thing"))
@@ -484,7 +744,9 @@ def parser():
     command("deliver", deliver, arg("to"),
             arg("--by-hand", action="store_true"))
     command("answer", answer, arg("route"),
-            arg("state", choices=["received", "accepted", "refused"]))
+            arg("state", choices=["received", "accepted", "refused"]),
+            arg("--as", dest="by",
+                help="answer as this participant, not on its behalf"))
     command("cancel", cancel, arg("route"),
             arg("--reason", default="cancelled"))
     command("jobs", jobs)
@@ -526,7 +788,8 @@ def parser():
             arg("--home", default="~/babb-station"),
             arg("--board", required=True), arg("--owner", required=True),
             arg("--port", type=int, default=8765),
-            arg("--assemble"), arg("--stream"), arg("--backup-dir"))
+            arg("--assemble"), arg("--stream"), arg("--backup-dir"),
+            arg("--bonjour"))
     command("up", up, arg("--web-port", type=int, default=8777))
     command("serve", serve, arg("--port", type=int, default=8777))
     return top
@@ -537,7 +800,8 @@ def main(argv=None):
     try:
         config = load_config()
         # copying records needs no running Writer and no key
-        needs_writer = args.run not in (back_up, status, timer, init, up)
+        needs_writer = args.run not in (
+            back_up, status, timer, init, up, run_bonjour, url, service)
         if needs_writer:
             config = Station(config)
             config.writer  # say the station is down before anything is tried

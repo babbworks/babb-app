@@ -26,6 +26,8 @@ def names(station):
 def find(items, wanted, what="thing"):
     """One item by name, or by the start of its id."""
     found = [i for i in items if i.get("name") == wanted] or [
+        i for i in items if i.get("kind") and i.get("id")
+        and code_of(i["id"]) == wanted.upper()] or [
         i for i in items if len(wanted) >= 8
         and i["id"].removeprefix("sha256:").startswith(wanted)]
     if len(found) != 1:

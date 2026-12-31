@@ -10,11 +10,13 @@ import uuid
 NAMES = ("assemble", "stream", "url", "token_file", "key_file", "board",
          "owner")
 # only backup and status use these
-SETTINGS = ("home", "workspace", "backup_dir", "max_loss_hours", "keep")
+SETTINGS = ("home", "workspace", "backup_dir", "max_loss_hours", "keep",
+            "bonjour")
 # where Assemble's services keep what they make, under the station's home
 KEPT = {"ASSEMBLE_STATION_KEY": "secrets/station.key",
         "ASSEMBLE_REGISTER_DIR": "registers",
-        "ASSEMBLE_REPORT_DIR": "reports"}
+        "ASSEMBLE_REPORT_DIR": "reports",
+        "ASSEMBLE_OUTSIDE_DIR": "outbox"}
 
 
 class Problem(Exception):
@@ -113,6 +115,17 @@ class Station:
             result["reason"] += " (is the station running? babb-app up)"
         return result
 
+    def _add_through_bonjour(self, body):
+        """With Bonjour here, everything made gets its id and number there."""
+        from babb_app import bonjour
+        from records.service import KINDS
+        if body.get("kind") not in KINDS:
+            return {"status": "refused", "reason": f"kinds are {list(KINDS)}"}
+        self.writer  # do not make what cannot be sent
+        return bonjour.add(self.config, body["kind"],
+                           str(body.get("name") or "").strip(),
+                           body["request_key"])
+
     def read(self, route, /, **body):
         result = self._send(route, body)
         if result.get("status") != "read":
@@ -122,5 +135,8 @@ class Station:
     def act(self, route, /, **body):
         """Write once. Pass the same request_key to repeat safely."""
         body.setdefault("request_key", "u" + uuid.uuid4().hex[:20])
+        if route == "records/create" and self.config.get("bonjour") \
+                and self.config.get("home") and "origin" not in body:
+            return self._add_through_bonjour(body)
         body.update(principal=self.config["owner"], declare_kinds=True)
         return self._send(route, body)

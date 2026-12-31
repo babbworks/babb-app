@@ -37,7 +37,7 @@ class App(unittest.TestCase):
         cls.config = {"assemble": ASSEMBLE, "stream": STREAM,
                       "url": f"http://127.0.0.1:{cls.w.port}",
                       "token_file": str(token), "key_file": str(key),
-                      "owner": "morgen"}
+                      "owner": "morgen", "home": cls.dir.name + "/station"}
 
     @classmethod
     def tearDownClass(cls):
@@ -118,6 +118,72 @@ class App(unittest.TestCase):
         self.assertEqual(self.run_cli("unenroll", "tqt")[0], 0)
         self.assertEqual(self.run_cli("route", "note", "Again", "tqt")[0], 1)
         self.assertEqual(self.run_cli("rule-clear"), (0, "accepted\n"))
+
+    def test_things_are_looked_up_renamed_and_merged(self):
+        yard = self.add("place", "Yard")
+        other = self.add("place", "Back yard")
+        code = views.code_of(yard)
+        _, shown = self.run_cli("show", code)
+        self.assertIn("Yard", shown)
+        self.assertIn(code, shown)
+        self.assertEqual(self.run_cli("rename", code, "North yard")[0], 0)
+        self.assertEqual(self.run_cli("alias", "North yard", "Top")[0], 0)
+        self.assertIn("Top", self.run_cli("show", "North yard")[1])
+        status, out = self.run_cli("same", "Back yard", "North yard")
+        self.assertEqual(status, 0, out)
+        self.assertNotIn("Back yard  ", self.run_cli("inventory")[1])
+        self.assertEqual(self.run_cli("unsame", out.split()[-1])[0], 0)
+        self.assertIn("Back yard  ", self.run_cli("inventory")[1])
+        listed = json.loads(self.run_cli("--json", "inventory")[1])
+        self.assertEqual({yard, other}, {t["id"] for t in listed["items"]})
+
+    def test_the_rules_of_work_are_set_and_reported(self):
+        for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),
+                           ("place", "Yard")):
+            self.add(kind, name)
+        self.assertEqual(self.run_cli("review-rule", "required")[0], 0)
+        code, out = self.run_cli("delegate", "Ada", "assign")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.run_cli("undelegate", out.split()[-1])[0], 0)
+        code, out = self.run_cli(
+            "schedule", "Water plants", "--to", "Ada", "--for",
+            "Orchard Cafe", "--at", "Yard", "--every", "day",
+            "--start", "2026-12-29")
+        self.assertEqual(code, 0, out)
+        code, out = self.run_cli("generate", out.split()[-1], "2026-12-29",
+                                 "2026-12-31")
+        self.assertEqual(code, 0, out)
+        jobs = views.jobs(self.station)
+        self.assertEqual(len(jobs), 3, jobs)
+        self.assertEqual(
+            self.run_cli("ack", jobs[0]["id"][7:19])[0], 0)
+        code, out = self.run_cli("report", "2026-12-29", "2026-12-31")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Water plants", out)
+
+    def test_every_operation_can_be_reached(self):
+        self.add("place", "Yard")
+        code, out = self.run_cli("op", "records/list", "kind=place")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads(out)["items"][0]["name"], "Yard")
+        code, out = self.run_cli("op", "jobs/rule", "review=required")
+        self.assertEqual(code, 0, out)
+        code, out = self.run_cli("op", "money/currency", "code:=12")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.run_cli("op", "writer/submit", "x=1")[0], 1)
+
+    def test_a_participant_reads_and_answers_its_own_list(self):
+        self.add("agent", "helper")
+        self.run_cli("enroll", "helper", "--inside")
+        self.run_cli("route", "note", "Count the stock", "helper")
+        code, out = self.run_cli("mine", "helper")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Count the stock", out)
+        route = views.routing(self.station)["routes"][0]["id"][7:19]
+        self.assertEqual(self.run_cli("answer", route, "received",
+                                      "--as", "helper")[0], 0)
+        row, = views.routing(self.station)["routes"]
+        self.assertEqual((row["state"], row["on_behalf"]), ("received", False))
 
     def test_a_job_goes_out_and_its_report_is_reviewed(self):
         for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),
