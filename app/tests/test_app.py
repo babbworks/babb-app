@@ -246,6 +246,7 @@ class App(unittest.TestCase):
                    record(3, at, None, open=1)]
         path = pathlib.Path(self.dir.name, "records.json")
         path.write_text(json.dumps(records))
+        self.assertEqual(self.run_cli("review-rule", "auto")[0], 0)
         for _ in range(2):  # a second import adds nothing
             code, out = self.run_cli("device", "time", "Pocket", str(path))
             self.assertEqual(code, 0, out)
