@@ -139,6 +139,7 @@ const draw = {
     const byId = Object.fromEntries(items.map(t => [t.id, t.name]));
     byId.assignee = "the assignee";
     const found = await call("/api/routing");
+    const jobText = Object.fromEntries((await call("/api/jobs")).items.map(j => [j.id, j.instruction]));
     const people = (await call("/api/participants")).items.filter(p => p.included);
     const batches = items.filter(t => t.kind === "profile");
     const to = [...people.map(p => ({id: p.id, name: p.name + " " + p.code})),
@@ -173,14 +174,17 @@ const draw = {
         const actions = el("span");
         const who = people.find(p => p.id === r.to);
         if (!["accepted", "refused", "withdrawn"].includes(r.state)) {
-          if (who && who.kind !== "device" && ["routed", "failed", "unknown"].includes(r.state))
+          // an agent is handed only tasks; it reads anything else from its own list
+          const sends = who && !r.held && (who.kind === "person" || who.kind === "outside"
+            || (who.kind === "agent" && r.kind === "task"));
+          if (sends && ["routed", "failed", "unknown"].includes(r.state))
             actions.append(press(who.kind === "person" ? "Passed on" : "Deliver",
               {route: "genero/deliver", to: r.to, ...(who.kind === "person" ? {by_hand: true} : {})}));
-          if (!r.held) actions.append(press("Accepted", {route: "genero/ack", which: r.id, state: "accepted", on_behalf: true}));
+          if (!r.held && ["sent", "received"].includes(r.state)) actions.append(press("Accepted", {route: "genero/ack", which: r.id, state: "accepted", on_behalf: true}));
           actions.append(press("Withdraw", {route: "genero/withdraw", which: r.id, reason: "withdrawn"}));
         }
         return [r.held ? r.state + " (held: " + r.held + ")" : r.state, (r.name || "") + " " + r.code,
-          r.kind, r.text || r.item_code, actions];
+          r.kind, r.text || jobText[r.item] || r.item_code, actions];
       })));
   },
   async "Assign"(items) {
