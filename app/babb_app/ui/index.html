@@ -119,8 +119,8 @@ const draw = {
     const choose = values => values.map(([id, name]) => ({id, name}));
     if (list.length) main.append(form([
       {name: "thing", label: "participant", options: list.map(p => ({id: p.id, name: p.name + " " + p.code}))},
-      {name: "inside", label: "where", options: choose([["", "usual place"], ["yes", "inside"], ["no", "outside"]])},
-      {name: "detail", label: "detail", options: choose([["", "full"], ["names", "names"], ["code", "codes only"]])},
+      {name: "inside", label: "where", options: choose([["", "as set (new: usual)"], ["yes", "inside"], ["no", "outside"]])},
+      {name: "detail", label: "detail", options: choose([["", "as set (new: full)"], ["full", "full"], ["names", "names"], ["code", "codes only"]])},
       {name: "max_items", label: "most items", type: "number", optional: true}], "Include",
       (v, key) => act({route: "genero/include", request_key: key, thing: v.thing,
         ...(v.inside ? {inside: v.inside === "yes"} : {}), ...(v.detail ? {detail: v.detail} : {}),
