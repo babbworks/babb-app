@@ -1,10 +1,14 @@
 id,file,sheet_name,title,description,owner,source,generated_by,updated,rows
-decisions,decisions.csv,Decisions,babb-app decisions,Owner decisions that bind babb-app,babb-app,docs/decisions.md in babb-pi and owner instructions,,2026-12-30,7
-questions,questions.csv,Questions,babb-app questions,Waiting on the owner,babb-app,design sessions,,2026-12-30,3
-tasks,tasks.csv,Tasks,babb-app tasks,Work and its state,babb-app,PLAN.md and sessions,,2026-12-30,3
-findings,findings.csv,Findings,babb-app findings,"Gaps, contradictions and defects",babb-app,review,,2026-12-30,4
-ideas,ideas.csv,Ideas,babb-app ideas,"Candidates, none adopted",babb-app,sessions,,2026-12-30,4
+decisions,decisions.csv,Decisions,babb-app decisions,Owner decisions that bind babb-app,babb-app,docs/decisions.md in babb-pi and owner instructions,,2026-12-30,75
+questions,questions.csv,Questions,babb-app questions,Waiting on the owner,babb-app,design sessions,,2026-12-30,10
+tasks,tasks.csv,Tasks,babb-app tasks,Work and its state,babb-app,PLAN.md and sessions,,2026-12-30,7
+findings,findings.csv,Findings,babb-app findings,"Gaps, contradictions and defects",babb-app,review,,2026-12-30,15
+ideas,ideas.csv,Ideas,babb-app ideas,"Candidates, none adopted",babb-app,sessions,,2026-12-30,18
 observations,observations.csv,Observations,babb-app observations,Seen in use,babb-app,owner and users,,2026-12-30,0
-experiments,experiments.csv,Experiments,babb-app experiments,Trials with limits,babb-app,lab work,,2026-12-30,0
+experiments,experiments.csv,Experiments,babb-app experiments,Trials with limits,babb-app,lab work,,2026-12-30,2
 releases,releases.csv,Releases,babb-app releases,Builds someone ran,babb-app,builds,,2026-12-30,0
-sources,sources.csv,Sources,babb-app sources,Documents and repositories relied on,babb-app,review,,2026-12-30,7
+concepts,concepts.csv,Concepts,babb-app concepts,Ideas and primitives found in studied sources,babb-app,studies,,2026-12-30,26
+profiles,profiles.csv,Profiles,babb-app profiles,What a profile means in each studied project,babb-app,studies,,2026-12-30,5
+catalogue,catalogue.csv,Catalogue,babb-app business catalogue,"Things in business, for profiles here and ideas going back",babb-app,studies and use,,2026-12-30,15
+assemble_work,assemble_work.csv,Assemble work,babb-app Assemble work,Outline of what completing Assemble takes; proposed,babb-app,study,,2026-12-30,40
+sources,sources.csv,Sources,babb-app sources,Documents and repositories relied on,babb-app,review,,2026-12-30,17

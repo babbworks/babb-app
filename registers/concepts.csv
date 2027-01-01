@@ -1,0 +1,27 @@
+id,date,source,concept,in_the_source,bearing_on_babb_app,standing,status
+APP-C-001,2026-12-30,APP-S-011,Four primitives,"Actions, notes, time and resources; no fifth",Test any new record kind against these four,proposed,open
+APP-C-002,2026-12-30,APP-S-008,Types declared as data,"A manifest gives each entry type its sections, prompts and typed fields","A profile could be defined as data, not code",proposed,open
+APP-C-003,2026-12-30,APP-S-008,References as links,A ref field points at another entry; reverse links are computed,"Codes, people, places and jobs could link this way (APP-I-001)",proposed,open
+APP-C-004,2026-12-30,APP-S-008,Status with done states,Each type lists ordered states and which count as finished,One way to show open and finished work,proposed,open
+APP-C-005,2026-12-30,APP-S-008,Views derived from records,"Dashboards, action list and export are rebuilt from entries",Fits the plan's rule that the index is never the authority,proposed,open
+APP-C-006,2026-12-30,APP-S-009,"Stable address, positional label",Upper levels keep their number for good; lower labels follow order,Names for things people refer to aloud,proposed,open
+APP-C-007,2026-12-30,APP-S-010,Two lanes,Only the owner's answer counts; anyone else writes a proposal; a decline needs a reason,"Close to the plan's 'PI proposes, log seals'",proposed,open
+APP-C-008,2026-12-30,APP-S-010,"Write once, use in many",A point is shared by every document that draws on it,One record feeding several reports,proposed,open
+APP-C-009,2026-12-30,APP-S-010,Register with linked truth,A failed assumption or triggered watch flags dependent items for review,Flag totals or setups whose basis changed,proposed,open
+APP-C-010,2026-12-30,APP-S-010,Compass cascade,"Vision, mission, strategies, initiatives against four fixed perspectives",Business planning layer; no place for it in the plan yet,proposed,open
+APP-C-011,2026-12-30,APP-S-010,Scopes inherit,A product or division reads the company answer until it writes its own,Possible model for root and child boards (D-17),proposed,open
+APP-C-012,2026-12-30,APP-S-010,Question packs,Sets of prompts by industry or reader,Setup questions by trade,proposed,open
+APP-C-013,2026-12-30,APP-S-012,Feature packs over a fixed baseline,Core always on; packs add commands and views; a company setting wins over the install,A profile could switch capabilities on the same way,proposed,open
+APP-C-014,2026-12-30,APP-S-012,Speculative entity,A company that does not exist yet has a profile and scenarios but no journal,Draft a profile and try it before any records exist,proposed,open
+APP-C-015,2026-12-30,APP-S-012,Metric source types,"Each measure is from the ledger, derived, or typed by hand",Each total could say where it came from,proposed,open
+APP-C-016,2026-12-30,APP-S-012,Study record to backlog,Each source observation states an implication and the backlog items it led to,A way to run these studies,proposed,open
+APP-C-017,2026-12-30,APP-S-012,Closed table of account pairs,BitLedger: a 4-bit field naming 14 accounting pairs and 2 control codes; commands map to pairs,A small fixed set a device could carry as codes,proposed,open
+APP-C-018,2026-12-30,APP-S-014,"Dispatch, return, review, join",Assign one capture to a named party; returns are claims; the owner accepts or refuses; join promotes,The loop behind the Assign and Incoming screens,proposed,open
+APP-C-019,2026-12-30,APP-S-014,Assignment grants nothing,Assigning records who is expected to answer; authority comes separately,Giving a device a job need not widen what it may do,proposed,open
+APP-C-020,2026-12-30,APP-S-014,"Status is folded, never stored",Latest act wins; acts the rules reject are listed as ignored,Incoming can show what was not counted and why,proposed,open
+APP-C-021,2026-12-30,APP-S-014,Unknown is not refused,"Outcomes are accepted, refused, partial or unknown; unknown is retried with the same request key",A device must not clear on an unknown sync result (APP-F-007),proposed,open
+APP-C-022,2026-12-30,APP-S-014,Declared completeness,"Done when any, all, n of m or named roles have returned, declared as data",Jobs needing more than one person,proposed,open
+APP-C-023,2026-12-30,APP-S-014,Private unless shown otherwise,Missing classification counts as private and never leaves internal lanes,Rule for what may be pushed to which device,proposed,open
+APP-C-024,2026-12-30,APP-S-015,"System, Pack, Lens, View",A system selects versioned packs; a lens analyses; a view shows and submits commands to the owning service,A profile type could select packs; screens stay separate from services (APP-D-008),proposed,open
+APP-C-025,2026-12-30,APP-S-016,"Keep the original, preview, then apply",Text is captured exactly; drafts are previewed and applied against a plan hash,Building inventory and profiles from rough notes,proposed,open
+APP-C-026,2026-12-30,APP-S-017,One front door for new things,"Every kind is created one way with a minted id; retire or supersede, never delete",How Inventory could add kinds gradually,proposed,open

@@ -1,0 +1,41 @@
+id,phase,area,item,action,source,state,babb_app,status
+APP-W-001,0 Decide,Core,Affirm the core architecture,decide,APP-I-010,affirmed (APP-D-016),needs,done
+APP-W-002,0 Decide,Core,"One log or several boards, and what the master record is",decide,assemble ADR-005,open,needs,open
+APP-W-003,0 Decide,Core,Profiles fixed per board: how a setup changes,decide,APP-F-002,open,needs,open
+APP-W-004,0 Decide,Core,Meaning of complete: acceptance for each responsibility,decide,APP-F-010,open,later,open
+APP-W-005,1 Base,Code,One code line: settle co-cause-join and the second service design,refine,assemble branches,unmerged,needs,open
+APP-W-006,1 Base,Code,Fix the stale tracking test,refine,assemble main tests,failing,needs,open
+APP-W-007,1 Base,Code,Package and install the provider and writer as services,build,APP-F-011,babb-app installs from named commits; provider and writer not services,needs,open
+APP-W-008,1 Base,Contracts,"Common service contract: outcomes, retries, declarations, discovery",refine,second design draft,draft,needs,open
+APP-W-009,2 Foundation,Reading,Saved views and export since position,improve,APP-I-011,"built 2026-12-30, merged; saved views off unless set",needs,done
+APP-W-010,2 Foundation,Identity,Stable ids for things; aliases; merge by later record,build,APP-I-012,"built 2026-12-30, merged",needs,done
+APP-W-011,2 Foundation,Identity,Signed claims for people and devices,improve,Bonjour,"device keys, pairing and station-signed writes built; Writer claims for people and devices not",needs,open
+APP-W-012,2 Foundation,Access,Permissions and private-by-default sharing,improve,provider sensitivity fold,partial,needs,open
+APP-W-013,2 Foundation,Reading,One shared reading module with test cases,refine,"provider fold.py, writer_log.py",two modules,needs,open
+APP-W-014,2 Foundation,Material,"Store for text and files over 1,024 bytes",build,provider LocalCas,local only,needs,open
+APP-W-015,2 Foundation,Safety,"Backup, recovery and concurrent writing",build,Stream writer,"backup and restore built in babb-app, unpublished; not scheduled",needs,open
+APP-W-016,3 Loop,Questions,"Revise, supersede, and the MAKE question fields worth keeping",refine,Stream questions service; MAKE question kind,"capture, list, read only",later,open
+APP-W-017,3 Loop,Preparation,Select exact versions into a frozen package,copy,MAKE preparation,"built, other store",later,open
+APP-W-018,3 Loop,Dispatch,"People and devices as recipients, due period, instruction, acknowledgement",improve,provider dispatch; MAKE dispatch,"built 2026-12-30, merged",needs,done
+APP-W-019,3 Loop,Planning,"Schedules, occurrences, time estimates",copy,MAKE dispatch planning,"job schedules built 2026-12-30, merged; no time estimates",needs,open
+APP-W-020,3 Loop,Returns,Verify returned files against the request,copy,MAKE receive; provider returns,partial,needs,open
+APP-W-021,3 Loop,Review,Item-by-item review and digests with coverage,copy,MAKE digest and review,"built, other store",later,open
+APP-W-022,3 Loop,Join,"Change sets against a baseline, staging, one adapter per store",copy,join-service; APP-I-013,single-return attest only on Stream,later,open
+APP-W-023,3 Loop,Operations,"Attempts, progress, recovery status",copy,Operations service,installed command; source branch not found on GitHub,later,open
+APP-W-024,4 Company,Contracts,"ABC model, catalogue and compilers on a Stream store",copy,abc,"built, own database",later,open
+APP-W-025,4 Company,Contracts,Hand an accepted contract to preparation,build,abc to MAKE,missing,later,open
+APP-W-026,4 Company,Records,"Things the company knows: customers, products, places, assets",build,assembly-system profiles,"customers, places, people, devices, projects built; products and assets not",needs,open
+APP-W-027,4 Company,Coordination,"Tasks, priorities and status (WORK)",refine,work; Tasktivity,not examined,later,open
+APP-W-028,4 Company,Publish,"Editions from reviewed material, separate release and delivery",copy,publish; provider publishing,both partial,later,open
+APP-W-029,4 Company,Filing,Collections and artifacts,refine,provider filing,no filing kind on new boards,later,open
+APP-W-030,5 Surfaces,Views,"Operator screens: Inventory, Profile types, Device, Assign, Incoming",build,APP-D-013; make-site,"built in babb-app 2026-12-30, unpublished",needs,done
+APP-W-031,5 Surfaces,Views,"Lenses: derived statuses, totals, telemetry",build,Stream Reader,not examined,later,open
+APP-W-032,5 Surfaces,Sync,Device bridge and sync methods,build,APP-I-006,built with a simulated device; no hardware or transport,needs,open
+APP-W-033,5 Surfaces,Money,Money view with generated journals,build,pairs; APP-D-009,"built 2026-12-30, unpublished; station entry only",later,done
+APP-W-034,5 Surfaces,External files,"CSV, SQLite and Markdown out and back",build,APP-I-013,missing,needs,open
+APP-W-035,5 Surfaces,Providers,"Agents, GitHub and machine execution adapters",refine,genero; mach,dry run adapter only,later,open
+APP-W-036,6 Whole,Install,One previewed setup of the whole system (Autos),refine,autos,built for earlier code,later,open
+APP-W-037,6 Whole,Data,Move existing records with their origin kept,build,"MAKE, abc stores",missing,later,open
+APP-W-038,6 Whole,Domains,News and sector research as optional packs,copy,"news-researcher, regional-news",installed commands,no,open
+APP-W-039,6 Whole,Proof,End-to-end trace with failures and replay,build,assemble ASM-003,"trace test passes, 2026-12-30; final part unpublished",needs,done
+APP-W-040,6 Whole,Docs,Reconcile the specification with what was built,refine,general spec,paper only,later,open

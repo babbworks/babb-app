@@ -2,3 +2,10 @@ id,asked,question,status,answer
 APP-Q-001,2026-12-30,"Which starting point: code book, crew records, device setup, or boards and grants?",open,
 APP-Q-002,2026-12-30,"Is there a real crew for this, or is it being built ahead of one?",open,
 APP-Q-003,2026-12-30,"Where do real names and records live, given this repository is public?",closed,2026-12-30: no real data goes in the repos (APP-D-002)
+APP-Q-004,2026-12-30,"Is newent, as merged into pitch, the planning work you remembered?",closed,"2026-12-30: yes, newent's aspects, with zplus's accounting focus (owner)"
+APP-Q-005,2026-12-30,pitch is private and this repository is public: may the notes on pitch be committed here?,open,
+APP-Q-006,2026-12-30,Which project carries the accounting focus you meant: zplus has none in its code or history; pairs does,closed,2026-12-30: pairs (APP-D-005)
+APP-Q-007,2026-12-30,"Does microservices mean separate running processes, or separate parts with their own views behind one local app?",open,
+APP-Q-008,2026-12-30,"Which data goes to which device or person, and who decides? Deliberately not solved yet",open,
+APP-Q-009,2026-12-30,"When a device starts each day new, is each day a new board, or one continuing log that the station holds while the device keeps only today?",closed,2026-12-30: not one or the other; both are options (APP-D-011)
+APP-Q-010,2026-12-30,"Should Assign and Incoming follow Assemble's dispatch, return, review shape as a contract, without taking its code?",open,

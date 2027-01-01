@@ -1,1 +1,3 @@
 id,date,claim,method,result,limits,status
+APP-E-001,2026-12-30,Some sets of job information read well on the small device screen,"Show several candidate sets (job, customer, place, names, codes) on the T-QT screen and compare",,Not run,open
+APP-E-002,2026-12-30,An account pair and a party can be chosen quickly on the small screen,Try pair and party entry on the T-QT with a short list sent for the period,,Not run,open

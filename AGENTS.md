@@ -7,6 +7,12 @@ deploying setups to devices (babb-pi decision D-38). It is at the planning stage
 This is a generic codebase and it is public. It holds no real names, crews or
 customer data, only invented demo data (APP-D-002).
 
+## Direction
+
+Design wide: selective sync of names, customers, projects and accounts to devices
+and people; no single screen owns an entity; services kept separate (APP-D-006 to
+APP-D-008). Money and accounting follow STREAM Gen Spec 2 section 8.8.
+
 ## Read before acting
 
 | Need | Look in |
@@ -16,6 +22,9 @@ customer data, only invented demo data (APP-D-002).
 | Work and its state | `registers/tasks.csv` |
 | Gaps found in the plan | `registers/findings.csv` |
 | Candidates nobody has adopted | `registers/ideas.csv` |
+| Concepts from studied repositories | `registers/concepts.csv` |
+| What a profile means elsewhere | `registers/profiles.csv` |
+| Business things, in and out | `registers/catalogue.csv` |
 | Where the sources live | `registers/sources.csv` |
 | How to record | `docs/recording.md` |
 

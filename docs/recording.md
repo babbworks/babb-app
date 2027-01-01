@@ -13,6 +13,10 @@ optional and never required.
 | Something only the owner can settle | `questions.csv` | APP-Q-001 |
 | Work to do | `tasks.csv` | APP-T-001 |
 | A gap, contradiction or defect | `findings.csv` | APP-F-001 |
+| A concept or primitive found in a studied source | `concepts.csv` (cites its `sources.csv` row) | APP-C-001 |
+| What "profile" means in a studied project | `profiles.csv` | APP-P-001 |
+| A thing in business, for a profile here or to send back to another project | `catalogue.csv` | APP-B-001 |
+| Work needed to complete Assemble | `assemble_work.csv` | APP-W-001 |
 | A candidate or insight | `ideas.csv` | APP-I-001 |
 | What the owner or a user saw in use | `observations.csv` | APP-O-001 |
 | A trial: claim, method, evidence, limits | `experiments.csv` | APP-E-001 |

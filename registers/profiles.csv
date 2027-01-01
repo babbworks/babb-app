@@ -1,0 +1,6 @@
+id,date,source,a_profile_is,holds,extended_by,standing
+APP-P-001,2026-12-30,APP-S-008,A named bundle of entry types for one kind of site,"Types with sections, fields and status; editable manifest per project",Adding types to the library or the project,read
+APP-P-002,2026-12-30,APP-S-010,One company or project's own set of sheets,"Points, answers, documents, register, figures, scopes",Question packs by industry or reader; product and division scopes,read
+APP-P-003,2026-12-30,APP-S-012,"The facts about one entity, real or speculative","16 fields: status (real or speculative), one-liner, stage, business type, industry, founded, team size, location, website, founders, market size, 5-year share, exit multiple, plan scenario, notes, links","Feature packs, set per install or per company",read
+APP-P-004,2026-12-30,APP-S-001,"What is built and deployed to a device, hashed as a manifest","Identity, vocabulary, kinds, units, codes, accounting pairs, grants, preferences, model rules",Edit and redeploy; see APP-F-002,proposed
+APP-P-005,2026-12-30,APP-D-013,A profile type: a collection of specific profiles,"Names, classes, grants and other things, brought together and permissioned",unknown,owner-confirmed
