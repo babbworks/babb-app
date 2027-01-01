@@ -1,0 +1,18 @@
+id,path_or_repo,what,standing,read_on,visibility,revision,how_far_read
+APP-S-001,PLAN.md,Nine-phase build plan for CLI and desktop app,proposed,2026-12-30,,,
+APP-S-002,LAB1-CLI.md,"CLI commands, collections, learning engine",proposed,2026-12-30,,,
+APP-S-003,LAB2-BROWSER-UI.md,Browser UI pages on the same API,proposed,2026-12-30,,,
+APP-S-004,babbworks/babb-pi docs/,"Decisions, proposals, registers for Babb and its first device",mixed,2026-12-30,,,
+APP-S-005,babbworks/babb-pi app/,"The individual's app, sibling of this tool",unknown: in progress,2026-12-30,,,
+APP-S-006,babbworks/babb-field,"Communications test instrument, plan only",proposed,2026-12-30,,,
+APP-S-007,babbworks/stream,The STREAM standard,adopted spec; not read for these rows,,,,
+APP-S-008,peers8862/zplus,"Toolkit: document types as data, linked entries, derived views; administration profile",read,2026-12-30,public,59a2a30,"README, design and concepts docs, admin profile and planning types; code not run"
+APP-S-009,babbworks/Team tools/newent,Enterprise planning CLI design; merged into pitch as content and ideas,read,2026-12-30,public,048058e,data model in part; headings of architecture
+APP-S-010,peers8862/pitch,Planning and pitch tool that took in newent,read,2026-12-30,private,0324256,"README in part, merge, compass and scopes designs in part, tracking sheets; code not run"
+APP-S-011,babbworks/company-site pi/notes,"Note on four primitives: actions, notes, time, resources",read,2026-12-30,public,776b041,note 02 only
+APP-S-012,peers8862/pairs,"hledger accounting tool grown into company planning: entity profiles, feature packs, scenarios, KPIs, cap table",read,2026-12-30,public,f442dc6,"README, feature packs, plan decisions and observations, profile and packs code and pair table in part; code not run"
+APP-S-013,babbworks/stream,Gen Spec 2 section 8.8 category algebra; accounting pairs register; accounting notes,read,2026-12-30,public,e3bdc6e,"section 8.8, adoption record head, register head; not the whole spec"
+APP-S-014,babbworks/assemble,"Consolidated Assemble records; Dispatch, Returns, Review and Genero routing provider",read,2026-12-30,public,3bbc3f6,"state, vision, topology, decisions, bridge contracts; code and tests not run; foundation spec and MAKE trees not read"
+APP-S-015,"babbworks/stream labs, assemble-on-stream","Genero architecture study: System, Pack, Lens, View",proposed,2026-12-30,public,e3bdc6e,"architecture note, first part"
+APP-S-016,niagaraassembly/abc,Company modelling from captured intentions,read,2026-12-30,private,unknown,README in part
+APP-S-017,niagaraassembly/assembly-system,Company-level register of profiles with one creation action,read,2026-12-30,public,unknown,README in part

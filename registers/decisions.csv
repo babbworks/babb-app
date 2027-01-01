@@ -1,0 +1,76 @@
+id,date,origin,decision,standing,source,notes
+D-17,2026-12-29,babb-pi,A root Babb board and child boards per device or concern,owner-confirmed,babb-pi docs/decisions.md,Direction for design; not built
+D-30,2026-12-29,babb-pi,Model output is reported or projected; a person's confirmation enacts it,owner-confirmed,babb-pi docs/decisions.md,
+D-36,2026-12-29,babb-pi,Devices are not required to hold names; codes only,owner-confirmed,babb-pi docs/decisions.md,Code-to-name mapping lives off the device
+D-38,2026-12-29,babb-pi,babb-sync handles devices; babb-app is the operator CLI and later GUI; deep operator and routine modes; plain language,owner-confirmed,babb-pi docs/decisions.md,
+D-39,2026-12-29,babb-pi,A self-directed punch is enacted; confirmation is not the default,owner-confirmed,babb-pi docs/decisions.md,
+APP-D-001,2026-12-30,babb-app,Keep tracking files and sheets for babb-app in line with STREAM and babb-pi,owner-confirmed,session with Claude,Layout is the assistant's proposal
+APP-D-002,2026-12-30,babb-app,"These are generic codebases: never real names, crews or other real data; demo data only",owner-confirmed,session with Claude,"Owner words: ""there wo't ever be real names and crews etc in these repos"""
+APP-D-003,2026-12-30,babb-app,"Study selected repositories and ideas, and extend the tracking sheets where they cannot hold what is found",owner-confirmed,session with Claude,First repository named: zplus
+APP-D-004,2026-12-30,babb-app,"Study newent, zplus's accounting focus and pitch to inform profile development; ideas and lists of business things found in babb-app may flow back to those projects",owner-confirmed,session with Claude,"Owner: ""see how it might help with profile developmetn and creation, and vice versa"""
+APP-D-005,2026-12-30,babb-app,"The accounting focus to study is pairs, not zplus; this corrects the wording in APP-D-004",owner-confirmed,session with Claude,"Owner: ""i was thining not about zplus but PAIRS"""
+APP-D-006,2026-12-30,babb-app,"Keep the bounds wide on how data, names, customers, projects and accounts may sync selectively to devices and to particular people; not to be solved now",owner-confirmed,session with Claude,"Owner: ""so we're not labouring under a reduced less comprehensive view of things"""
+APP-D-007,2026-12-30,babb-app,"Customers and projects may appear or be created within accounting, which is not the only or main window on them",owner-confirmed,session with Claude,
+APP-D-008,2026-12-30,babb-app,A microservices philosophy in how things are coded and presented,owner-confirmed,session with Claude,What counts as a service is open (APP-Q-007)
+APP-D-009,2026-12-30,babb-app,The Babb log is the authority; accounting journals are generated from it,owner-confirmed,session with Claude,"Owner: ""yes, the Babb log is the authority and journals are generated"". Answers APP-F-006"
+APP-D-010,2026-12-30,babb-app,"Anticipate devices that sync and report into a Babb station, such as the app, possibly one way only; a device may keep its history or clear it, for example starting each day new",owner-confirmed,session with Claude,"Anticipated scope, not a built design"
+APP-D-011,2026-12-30,babb-app,"Several sync methods are needed, as real options. In a one-way method a device's log can be cleared or started again, and the station can still give it new names or codes or re-establish other things",owner-confirmed,session with Claude,"Clarifies APP-D-010. Owner: ""options needed several critical"""
+APP-D-012,2026-12-30,babb-app,"Sync options are critical to real use: job assignment, and pushing a device only the lists it needs, such as customers for the day or week",owner-confirmed,session with Claude,Expected soon
+APP-D-013,2026-12-30,babb-app,"Primary operator screens: Inventory (every kind, customer, product, process, device, machine and so on); Profile types (collections of specific profiles that bring together and permission names, classes, grants); Device (any synced device). There may be more",owner-confirmed,session with Claude,Inventory is to be worked out gradually
+APP-D-014,2026-12-30,babb-app,"Continue the babbworks/assemble work, which unites and cleans up earlier work on Gen Spec 2 and the Stream writer, focusing on what is most critical as infrastructure for babb-app",owner-confirmed,session with Claude,
+APP-D-015,2026-12-30,babb-app,"Things that have names need an id or hash, so they are not only names and syncing is dependable",owner-confirmed,session with Claude,Design later
+APP-D-016,2026-12-30,babb-app,"Affirm Assemble's core architecture: the log is authority, views are worked out from it, reports count only once someone with authority accepts them, honest outcomes, written contracts",owner-confirmed,session with Claude,Adopts the core of APP-I-010
+APP-D-017,2026-12-30,babb-app,Complete Assemble before babb-app depends on it,owner-confirmed,session with Claude,Chosen over the assistant's recommendation of the babb-app path first
+APP-D-018,2026-12-30,babb-app,At the station the Babb log is the Stream log; device records are translated into it,owner-confirmed,session with Claude,
+APP-D-019,2026-12-30,babb-app,The tracking sheets stay uncommitted for now,owner-confirmed,session with Claude,They include notes on private repositories
+APP-D-020,2026-12-30,babb-app,"Assemble's code lives in one repository, babbworks/assemble, as many services, each in its own folder with its own contract",owner-confirmed,session with Claude,
+APP-D-021,2026-12-30,babb-app,The niagaraassembly code keeps running untouched until each replacement passes its tests and takes over,owner-confirmed,session with Claude,
+APP-D-022,2026-12-30,babb-app,"Rewrite the co-cause join onto main, using the unmerged branch's design and tests as the guide",owner-confirmed,session with Claude,
+APP-D-023,2026-12-30,babb-app,"From the second service design, keep its documents (capability map, service contract draft) and leave the code",owner-confirmed,session with Claude,
+APP-D-024,2026-12-30,babb-app,"Assemble is complete when one full trace works, question to dispatch, return, review, join and publish, plus a device round trip, including failures",owner-confirmed,session with Claude,
+APP-D-025,2026-12-30,babb-app,Work is spread over a root board and child boards per concern or device,owner-confirmed,session with Claude,
+APP-D-026,2026-12-30,babb-app,"A change to a board's setup opens a new board; the old one closes, stays readable and is cited",owner-confirmed,session with Claude,
+APP-D-027,2026-12-30,babb-app,"Build the foundation first: one code base, stable ids, saved views, signed identity",owner-confirmed,session with Claude,
+APP-D-028,2026-12-30,babb-app,"A new thing's id is the fingerprint of the record that created it, unique offline and never changed",owner-confirmed,session with Claude,
+APP-D-029,2026-12-30,babb-app,Unsigned records are kept as reports; acting on them needs a signed claim or the owner's acceptance,owner-confirmed,session with Claude,
+APP-D-030,2026-12-30,babb-app,A device clears its log only after the station confirms it holds a verified copy,owner-confirmed,session with Claude,
+APP-D-031,2026-12-30,babb-app,People and devices both have ids; a device is assigned to a person for a period,owner-confirmed,session with Claude,
+APP-D-032,2026-12-30,babb-app,"A job names at least the instruction, the person or device, the due day or period, the customer and the place",owner-confirmed,session with Claude,
+APP-D-033,2026-12-30,babb-app,"The owner and named delegates, granted for a scope and period, may assign jobs and accept returns",owner-confirmed,session with Claude,
+APP-D-034,2026-12-30,babb-app,"Acknowledgement before working is optional, asked for per job",owner-confirmed,session with Claude,
+APP-D-035,2026-12-30,babb-app,A device is sent only what its jobs need,owner-confirmed,session with Claude,Owner: a sensitive design point; test several sets of information to see how they display on the small device
+APP-D-036,2026-12-30,babb-app,"Internal work names the owner's own company and sites, so every job has a customer and a place",owner-confirmed,session with Claude,
+APP-D-037,2026-12-30,babb-app,"Customers, places, products and assets are defined by a new records service in Assemble",owner-confirmed,session with Claude,
+APP-D-038,2026-12-30,babb-app,"After the foundation comes dispatch and device: jobs to people and devices, returns and review",owner-confirmed,session with Claude,
+APP-D-039,2026-12-30,babb-app,Pairs: start with entries in the Stream log and generated journals; it may later be rebuilt as views directly on the log,owner-confirmed,session with Claude,Follows APP-I-015
+APP-D-040,2026-12-30,babb-app,"babb-app's first version includes screen setup and preview, time keeping, money and learned preferences, besides the device bridge",owner-confirmed,session with Claude,
+APP-D-041,2026-12-30,babb-app,"Time-record corrections work both ways: proposed for acceptance, or made directly by the person",owner-confirmed,session with Claude,"Owner: ""can be both"""
+APP-D-042,2026-12-30,babb-app,"The first user the end-to-end trace is designed around is the owner alone: one person, one device, one station",owner-confirmed,session with Claude,
+APP-D-043,2026-12-30,babb-app,Whether a person's own correction takes effect at once or waits for acceptance is set per board,owner-confirmed,session with Claude,
+APP-D-044,2026-12-30,babb-app,"The end-to-end trace follows a day of software and project work: jobs, time punched, notes and one expense",owner-confirmed,session with Claude,
+APP-D-045,2026-12-30,babb-app,"The trace publishes a private day or week report of work, time and costs, with a release step",owner-confirmed,session with Claude,
+APP-D-046,2026-12-30,babb-app,The first external store Join writes changes into is a CSV register,owner-confirmed,session with Claude,
+APP-D-047,2026-12-30,babb-app,babb-app and Assemble services are written with the Python standard library,owner-confirmed,session with Claude,
+APP-D-048,2026-12-30,babb-app,Learned preferences may apply small harmless choices by themselves; others wait for confirmation. Design in a later session once coding is under way,owner-confirmed,session with Claude,"Owner: the aim reaches to predicting the day's actions and readying entries, for example kind: teach"
+APP-D-049,2026-12-30,babb-app,The station runs on one chosen computer with a single writer; other machines view it or hand it records; backups are kept elsewhere,owner-confirmed,session with Claude,
+APP-D-050,2026-12-30,babb-app,"Operator screens are a local web page, with a command line for everything",owner-confirmed,session with Claude,
+APP-D-051,2026-12-30,babb-app,"A device can record money with the full account pair, amount and party",owner-confirmed,session with Claude,
+APP-D-052,2026-12-30,babb-app,Money entry on a device offers account-pair selection and at least one other way,owner-confirmed,session with Claude,"Explored earlier with Muse: the two circles, starting from either side of the pair, in or out"
+APP-D-053,2026-12-30,babb-app,"Saved views are kept in SQLite, rebuilt from the log at will",owner-confirmed,session with Claude,
+APP-D-054,2026-12-30,babb-app,How much recorded work may be lost is a setting that each user or enterprise adjusts,owner-confirmed,session with Claude,
+APP-D-055,2026-12-30,babb-app,Signing: the station acts as Bonjour; each device gets its own key at pairing and signs what it sends; the station verifies it and issues the claim the writer checks,owner-confirmed,session with Claude,Adopts APP-I-017
+APP-D-056,2026-12-30,babb-app,The default limit on lost work for a single person is a day,owner-confirmed,session with Claude,A setting (APP-D-054)
+APP-D-057,2026-12-30,babb-app,"Totals default to a week view; start of week, or a period of a set number of days, is easy to set globally and per device",owner-confirmed,session with Claude,For example a 3-day pay period
+APP-D-058,2026-12-30,babb-app,The workpads repositories are studied before the records service is coded,owner-confirmed,session with Claude,The first kinds are likely the plain defaults
+APP-D-059,2026-12-30,babb-app,"New customers, places and other things can be created on a device in the field, with typing kept to the minimum",owner-confirmed,session with Claude,"The hardest case has two buttons, no touch and no microphone; the existing keyboard is adequate"
+APP-D-060,2026-12-30,babb-app,Repeating jobs are generated at the station from a schedule before sync,owner-confirmed,session with Claude,
+APP-D-061,2026-12-30,babb-app,"Contracts start from a very simple primitive that can be added from a customer (+ Contract), with further types added as needed; for each type be exact about what is required and what may be assumed",owner-confirmed,session with Claude,"Examples: a person or company hired us; a person requested 100 apples and we agreed; orders, service requests, commencement of services"
+APP-D-062,2026-12-30,babb-app,'Contract' means a business arrangement; a service's written interface is called a service agreement,owner-confirmed,session with Claude,
+APP-D-063,2026-12-30,babb-app,A contract is why work is owed; a job is who does what and when and may cite a contract; an outside worker gets both,owner-confirmed,session with Claude,
+APP-D-064,2026-12-30,babb-app,The simplest contract says who and what; date and state are filled in automatically,owner-confirmed,session with Claude,
+APP-D-065,2026-12-30,babb-app,"A contract recorded by us stands as our claim; the other side's confirmation is a separate, later fact",owner-confirmed,session with Claude,
+APP-D-066,2026-12-30,babb-app,Write the foundation design for approval,owner-confirmed,session with Claude,
+APP-D-067,2026-12-30,babb-app,"The assistant may push branches, open pull requests and merge each part once tests and review pass",owner-confirmed,session with Claude,
+APP-D-068,2026-12-30,babb-app,Stream changes are made on small additive branches in Stream,owner-confirmed,session with Claude,
+APP-D-069,2026-12-30,babb-app,"Designs for the remaining outline proceed without waiting; calls are recorded and reviewed in batches; public, destructive or hard-to-undo acts still wait",owner-confirmed,session with Claude,
+APP-D-070,2026-12-30,babb-app,Device steps use a software stand-in now; hardware trials come later as a batch,owner-confirmed,session with Claude,

@@ -1,0 +1,8 @@
+id,title,status,assignee,done_means,evidence,updated
+APP-T-001,Set up tracking files and sheets,in_review,Claude,Owner accepts the layout; merged to main,branch docs/tracking-files,2026-12-30
+APP-T-002,Choose the first slice and write its design,blocked,unassigned,Design document approved by the owner,APP-Q-001,2026-12-30
+APP-T-003,Reconcile PLAN.md with the babb-pi app and device as they are now,backlog,unassigned,PLAN.md findings resolved or struck,APP-F-001 to APP-F-004,2026-12-30
+APP-T-004,Study repositories and ideas the owner names,in_progress,Claude,Each has a sources row and its concepts rows,"APP-S-008 to APP-S-017; concepts, profiles, catalogue",2026-12-30
+APP-T-005,Find and study the inventor-lens work and the Muse commonalities before the learning design session,backlog,unassigned,Sources rows and concepts for the lenses,APP-I-016,2026-12-30
+APP-T-006,Study the workpads repositories before coding the records service,backlog,unassigned,Sources and concepts rows for workpads,APP-D-058,2026-12-30
+APP-T-007,"Draft the contract taxonomy: the primitive, its types, and required and assumable fields",backlog,unassigned,A taxonomy the owner accepts,APP-D-061,2026-12-30

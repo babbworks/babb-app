@@ -1,0 +1,16 @@
+id,date,thing,seen_in,use_in_a_babb_profile,could_go_back_to,standing,status
+APP-B-001,2026-12-30,"Company facts: stage, business type, industry, team size",APP-S-012; APP-S-010,Choose a starting profile,,proposed,open
+APP-B-002,2026-12-30,Roles,APP-S-008,Who may record or confirm what,,proposed,open
+APP-B-003,2026-12-30,Sites and places,APP-S-008,Codes for places,,proposed,open
+APP-B-004,2026-12-30,Systems and vendors,APP-S-008,Codes for equipment and suppliers,,proposed,open
+APP-B-005,2026-12-30,Procedures and policies,APP-S-008,Kinds or checks attached to work,,proposed,open
+APP-B-006,2026-12-30,Objectives and measures,APP-S-008; APP-S-010; APP-S-012,Totals worth showing,"Figures in pitch and measures in pairs, from recorded work",proposed,open
+APP-B-007,2026-12-30,Decisions,APP-S-008; APP-S-010,Already marks on a board,,proposed,open
+APP-B-008,2026-12-30,Assumptions and watches,APP-S-010,Flag a setup whose basis changed,Evidence for pitch's register from recorded work,proposed,open
+APP-B-009,2026-12-30,Hiring plan and staff cost,APP-S-012,Rates against time,Actual hours against the plan in pairs,proposed,open
+APP-B-010,2026-12-30,"Time worked, for billing",APP-S-012,Countable units and job codes,pairs time logging and invoices,proposed,open
+APP-B-011,2026-12-30,"Meetings, calls, incidents",APP-S-008,Kinds a device can punch,,proposed,open
+APP-B-012,2026-12-30,Customers,"owner, 2026-12-30",May be created from a money record; viewed in their own window,pairs contacts,proposed,open
+APP-B-013,2026-12-30,Projects,"owner, 2026-12-30","Group work, money and people",pairs and pitch,proposed,open
+APP-B-014,2026-12-30,Accounts,"owner, 2026-12-30",Categories a money record posts to,pairs,proposed,open
+APP-B-015,2026-12-30,Names,"owner, 2026-12-30",Sent selectively to particular devices or people,,proposed,open
