@@ -307,7 +307,7 @@ const draw = {
     const button = (label, body) => {
       const key = newKey(), out = el("button", label, {type: "button"});
       out.onclick = async () => {
-        try { await act({request_key: key + label.toLowerCase(), ...body}); await show(current, true); }
+        try { await act({request_key: key + label.toLowerCase().replace(" ", "-"), ...body}); await show(current, true); }
         catch (error) { note.textContent = error.message; }
       };
       return out;
@@ -321,6 +321,22 @@ const draw = {
         both({route: "review/accept", return_digest: id, reason: "accepted"},
              {route: "review/refuse", return_digest: id, reason: "refused"})])]));
     if (!waiting.reports.length && !waiting.returns.length) main.append(el("p", "Nothing waiting."));
+    const pairs = (await call("/api/clashes")).items;
+    if (!pairs.length) return;
+    const names = Object.fromEntries((await call("/api/inventory")).items.map(t => [t.id, t.name]));
+    const entry = r => r.start.slice(11) + " to " + r.end.slice(11) + ", "
+      + (!r.by || r.by === r.for ? "their own" : "entered by " + (names[r.by] || "someone"))
+      + (r.counts ? " (counts for now)" : "");
+    main.append(el("h3", "Two entries for one time"));
+    main.append(table(["Who", "Day", "A", "B"], pairs.map(([a, b]) => {
+      const side = (label, keep, other) => {
+        const s = el("span", entry(keep) + " ");
+        s.append(button(label, {route: "jobs/choose", report: keep.id, over: other.id}));
+        return s;
+      };
+      return [names[b.for || a.for] || "unknown", a.start.slice(0, 10),
+        side("Keep A", a, b), side("Keep B", b, a)];
+    })));
   },
 };
 

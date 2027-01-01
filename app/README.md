@@ -122,6 +122,25 @@ Copies the three codebases at their current commits to `~/.local/opt/babb-app`
 and writes `~/.local/bin/babb-app`. `--bonjour <checkout>` copies Bonjour too. Changing a checkout afterwards changes
 nothing installed.
 
+## The small device, joined
+
+    babb-app device join tqt Ada      # once: pairs its key, gives it the station's
+    babb-app device sync tqt          # its signed records in, its jobs out
+
+Sync needs no review for the holder's own time on an `auto` board. The device
+marks only records the station's receipt proves, and erases nothing. A joined
+device refuses the unsigned `device send`.
+
+## Time for another, and two entries for one time
+
+    babb-app delegate Lead enter correct --group "Crew A"
+    babb-app time 2026-12-30T07:00 2026-12-30T12:00 beds --person Ada --by Lead
+    babb-app clashes                  # A entered for them, B their own
+    babb-app choose 1 a
+
+It counts at once. Where it meets the person's own entry, theirs counts until
+someone chooses; both are kept and never added together.
+
 ## Screens
 
 `babb-app screen 20 4 --device tqt --show customer,instruction,due` saves how

@@ -58,8 +58,21 @@ def incoming(station):
     """Reports and returns that wait for the owner."""
     waiting = station.read("register/digest")
     reports = {r["id"]: r for r in station.read("jobs/reports")["items"]}
-    return {"reports": [reports[i] for i in waiting["reports_waiting"]],
+    return {"reports": [reports[i] for i in waiting["reports_waiting"]
+                        if not reports[i].get("set_aside")],
             "returns": waiting["unreviewed_returns"]}
+
+
+def clashes(station):
+    """Pairs of time entries for one person over the same time, not yet chosen
+    between: A entered for them, B their own."""
+    rows = {r["id"]: r for r in station.read("jobs/reports")["items"]}
+    pairs = {tuple(sorted((r["id"], o))) for r in rows.values()
+             for o in r.get("clash", ())}
+    out = [sorted((rows[a], rows[b]),
+                  key=lambda r: (r["by"] == r["for"], r["start"]))
+           for a, b in pairs]
+    return sorted(out, key=lambda p: (p[0]["start"], p[0]["id"]))
 
 
 def cents(text):

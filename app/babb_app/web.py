@@ -21,6 +21,7 @@ ACTS = {
     "jobs/assign": {"instruction", "assignee", "customer", "place", "due",
                     "ack_required"},
     "jobs/accept": {"report"},
+    "jobs/choose": {"report", "over"},
     "jobs/refuse_report": {"report", "reason"},
     "review/accept": {"return_digest", "reason"},
     "review/refuse": {"return_digest", "reason"},
@@ -45,6 +46,7 @@ READS = {
     "/api/inventory": lambda station: {"items": views.things(station)},
     "/api/jobs": lambda station: {"items": views.jobs(station)},
     "/api/incoming": views.incoming,
+    "/api/clashes": lambda station: {"items": views.clashes(station)},
     "/api/participants": lambda station: {
         "items": views.participants(station)},
     "/api/routing": views.routing,

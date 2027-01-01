@@ -296,6 +296,26 @@ def device_send(station, args):
     return 0
 
 
+def device_join(station, args):
+    items = views.things(station)
+    ident = views.find(items, args.name, "device")["id"]
+    person = views.find(items, args.person, "person")["id"]
+    device.join(station, ident, person, args.port, args.wait)
+    print(f"{args.name} is joined and held by {args.person}")
+    return 0
+
+
+def device_sync(station, args):
+    ident = views.find(views.things(station, "device"), args.name,
+                       "device")["id"]
+    taken, kept, left = device.sync(station, ident, args.port, args.wait)
+    print(f"{taken} records received" if taken else "nothing to send")
+    print(f"sent {kept} job{'' if kept == 1 else 's'} to {args.name}")
+    if left:
+        print(f"{left} more did not fit")
+    return 0
+
+
 def device_time(station, args):
     ident = views.find(views.things(station, "device"), args.name,
                        "device")["id"]
@@ -465,9 +485,13 @@ def review_rule(station, args):
 
 
 def delegate(station, args):
+    extra = {}
+    if args.group:
+        extra["group"] = views.find(
+            views.things(station), args.group, "profile")["id"]
     result = station.act(
         "jobs/delegate", person=named(station, args.person),
-        rights=args.rights)
+        rights=args.rights, **extra)
     return outcome(result, result.get("act", {}).get("act_digest", ""))
 
 
@@ -681,8 +705,43 @@ def time_(station, args):
     if args.customer:
         extra["customer"] = views.find(
             views.things(station), args.customer)["id"]
+    for field, name in (("for", args.person), ("by", args.by)):
+        if name:
+            extra[field] = named(station, name)
     return outcome(station.act("jobs/report", kind="time", text=args.text,
                                start=args.start, end=args.end, **extra))
+
+
+def clashes(station, args):
+    pairs = views.clashes(station)
+    if as_json(args, {"items": pairs}):
+        return 0
+    if not pairs:
+        print("no clashes")
+        return 0
+    known = views.names(station)
+    for number, pair in enumerate(pairs, 1):
+        subject = pair[1]["for"] or pair[0]["for"]
+        print(f"{number}  {known.get(subject, 'unknown')}  "
+              f"{pair[0]['start'][:10]}")
+        for letter, row in zip("AB", pair):
+            who = "their own" if row["by"] in (None, row["for"]) \
+                else f"entered by {known.get(row['by'], row['by'])}"
+            print(f"   {letter}  {row['start'][11:]} to {row['end'][11:]}  "
+                  f"{who}" + ("  (counts for now)" if row["counts"] else ""))
+    print("choose with: babb-app choose NUMBER a|b")
+    return 0
+
+
+def choose(station, args):
+    pairs = views.clashes(station)
+    if not 1 <= args.number <= len(pairs):
+        raise Problem("no clash of that number: see babb-app clashes")
+    pair = pairs[args.number - 1]
+    at = "ab".index(args.side)
+    extra = {"by": named(station, args.by)} if args.by else {}
+    return outcome(station.act("jobs/choose", report=pair[at]["id"],
+                               over=pair[1 - at]["id"], **extra))
 
 
 def hours(station, args):
@@ -830,6 +889,7 @@ HELP = {
     "currency": "the board's currency", "phrases": "kinds of money entry",
     "enter": "enter money", "reverse": "reverse an entry",
     "journal": "entries and balances", "incoming": "what waits for review",
+    "clashes": "two entries for one time", "choose": "say which entry stands",
     "accept": "accept what waits", "refuse": "refuse it",
     "op": "any Assemble operation: service/operation name=value",
     "bonjour": "Bonjour's own commands, under this station",
@@ -875,7 +935,9 @@ def parser():
     command("review-rule", review_rule, arg("review"),
             arg("--self-review", dest="self_review"))
     command("delegate", delegate, arg("person"),
-            arg("rights", nargs="+", choices=["assign", "accept"]))
+            arg("rights", nargs="+",
+                choices=["assign", "accept", "enter", "correct"]),
+            arg("--group", help="a profile; enter and correct need one"))
     command("undelegate", undelegate, arg("id"))
     command("schedule", schedule, arg("instruction"),
             arg("--to", required=True),
@@ -932,6 +994,18 @@ def parser():
     one.add_argument("--port")
     one.add_argument("--wait", type=float, default=5)
     one.set_defaults(run=device_send)
+    one = inner.add_parser("join", help="pair it, once, over the cable")
+    one.add_argument("name")
+    one.add_argument("person")
+    one.add_argument("--port")
+    one.add_argument("--wait", type=float, default=5)
+    one.set_defaults(run=device_join)
+    one = inner.add_parser(
+        "sync", help="take its signed records, give it its jobs")
+    one.add_argument("name")
+    one.add_argument("--port")
+    one.add_argument("--wait", type=float, default=5)
+    one.set_defaults(run=device_sync)
     one = inner.add_parser("time", help="enter time from `babb-pi records`")
     one.add_argument("name")
     one.add_argument("records", nargs="?", default="-")
@@ -990,7 +1064,12 @@ def parser():
             arg("--days", type=int), arg("--from", dest="anchor"),
             arg("--device"))
     command("time", time_, arg("start"), arg("end"), arg("text"),
-            arg("--job"), arg("--for", dest="customer"))
+            arg("--job"), arg("--for", dest="customer"),
+            arg("--person", help="whose time it is"),
+            arg("--by", help="who is entering it"))
+    command("clashes", clashes)
+    command("choose", choose, arg("number", type=int),
+            arg("side", choices=["a", "b"]), arg("--by"))
     command("hours", hours, arg("on", nargs="?"), arg("--device"))
     command("currency", currency, arg("code"))
     command("phrases", phrases, arg("words", nargs="?", default=""))
