@@ -20,12 +20,14 @@ PARTS = {  # name -> folders wanted from its checkout
     # the Writer: its app and tools, the later seed it imports, and the
     # reference kernel it judges with
     "stream": ["kernel", "design/gen-spec-2-reference-pack"],
+    "bonjour": ["src"],  # only when asked for
 }
 # the installed copy uses its own code unless told otherwise
 COMMAND = """#!/bin/sh
 home="{home}"
 : "${{BABB_ASSEMBLE:=$home/assemble}}" "${{BABB_STREAM:=$home/stream}}"
 export BABB_ASSEMBLE BABB_STREAM
+[ ! -d "$home/bonjour" ] || {{ : "${{BABB_BONJOUR:=$home/bonjour}}"; export BABB_BONJOUR; }}
 # -I: neither the current folder nor PYTHON* settings can supply code
 exec {python} -I -B "$home/launch.py" "$@"
 """
@@ -46,12 +48,15 @@ def main(argv=None):
     top.add_argument("--prefix", default="~/.local")
     top.add_argument("--assemble", required=True)
     top.add_argument("--stream", required=True)
-    for name in ("babb-app", "assemble", "stream"):
+    top.add_argument("--bonjour")
+    for name in ("babb-app", "assemble", "stream", "bonjour"):
         top.add_argument(f"--{name}-rev", default="HEAD")
     args = top.parse_args(argv)
     prefix = pathlib.Path(args.prefix).expanduser().resolve()
     repos = {"babb-app": HERE.parent, "assemble": args.assemble,
              "stream": args.stream}
+    if args.bonjour:
+        repos["bonjour"] = args.bonjour
     revisions = {
         name: git(repo, "rev-parse", "--verify",
                   getattr(args, name.replace("-", "_") + "_rev")

@@ -10,11 +10,13 @@ import uuid
 NAMES = ("assemble", "stream", "url", "token_file", "key_file", "board",
          "owner")
 # only backup and status use these
-SETTINGS = ("home", "workspace", "backup_dir", "max_loss_hours", "keep")
+SETTINGS = ("home", "workspace", "backup_dir", "max_loss_hours", "keep",
+            "bonjour")
 # where Assemble's services keep what they make, under the station's home
 KEPT = {"ASSEMBLE_STATION_KEY": "secrets/station.key",
         "ASSEMBLE_REGISTER_DIR": "registers",
-        "ASSEMBLE_REPORT_DIR": "reports"}
+        "ASSEMBLE_REPORT_DIR": "reports",
+        "ASSEMBLE_OUTSIDE_DIR": "outbox"}
 
 
 class Problem(Exception):
@@ -34,10 +36,32 @@ def load_config():
             raise ValueError
     except ValueError:
         raise Problem(f"{path} is not a JSON object of settings")
+    if config.get("board"):  # before any override says otherwise
+        config.setdefault("first_board", config["board"])
     for name in NAMES + SETTINGS:
         if os.environ.get("BABB_" + name.upper()):
             config[name] = os.environ["BABB_" + name.upper()]
     return config
+
+
+def boards(station):
+    """Every board this station's Writer holds. A Writer without child
+    boards cannot answer, and must not be asked to open one."""
+    reply = station.writer("/api/writer/boards/tree", {})
+    if "boards" not in reply:
+        raise Problem("this station's Stream has no child boards")
+    return reply["boards"]
+
+
+def use_board(station, name):
+    """The one current board, for the command line and the app alike."""
+    if name not in {r["board"] for r in boards(station)}:
+        raise Problem(f"no board {name}")
+    path = config_path()
+    kept = json.loads(path.read_text())
+    kept.setdefault("first_board", kept.get("board"))
+    kept["board"] = name
+    path.write_text(json.dumps(kept, indent=2) + "\n")
 
 
 class Station:
@@ -46,6 +70,7 @@ class Station:
         if missing:
             raise Problem(f"set {', '.join(missing)} (see app/README.md)")
         self.config = config
+        self.wrote = False
         key = pathlib.Path(config["key_file"]).expanduser()
         if key.stat().st_mode & 0o077:
             raise Problem(f"{key} must be readable by you only (chmod 600)")
@@ -113,6 +138,17 @@ class Station:
             result["reason"] += " (is the station running? babb-app up)"
         return result
 
+    def _add_through_bonjour(self, body):
+        """With Bonjour here, everything made gets its id and number there."""
+        from babb_app import bonjour
+        from records.service import KINDS
+        if body.get("kind") not in KINDS:
+            return {"status": "refused", "reason": f"kinds are {list(KINDS)}"}
+        self.writer  # do not make what cannot be sent
+        return bonjour.add(self.config, body["kind"],
+                           str(body.get("name") or "").strip(),
+                           body["request_key"])
+
     def read(self, route, /, **body):
         result = self._send(route, body)
         if result.get("status") != "read":
@@ -121,6 +157,12 @@ class Station:
 
     def act(self, route, /, **body):
         """Write once. Pass the same request_key to repeat safely."""
+        self.wrote = True
         body.setdefault("request_key", "u" + uuid.uuid4().hex[:20])
+        if route == "records/create" and self.config.get("bonjour") \
+                and self.config.get("home") and "origin" not in body \
+                and self.config.get("first_board") \
+                in (None, self.config["board"]):
+            return self._add_through_bonjour(body)
         body.update(principal=self.config["owner"], declare_kinds=True)
         return self._send(route, body)

@@ -12,11 +12,84 @@ services and this command line and page.
 `init` never overwrites. `up` runs until stopped; use other commands in a second
 terminal. Backups leave out `secrets/`, so keep a copy of `owner.key` yourself.
 
+## Commands
+
+`babb-app --help` lists them all; `--json` before a command prints what is read
+as JSON. Things can be named by name, short code or id.
+
+| For | Commands |
+|---|---|
+| things | `add`, `show`, `rename`, `alias`, `same`, `unsame`, `inventory`, `include`, `pair` |
+| work | `assign`, `jobs`, `ack`, `incoming`, `accept`, `refuse`, `schedule`, `generate`, `delegate`, `review-rule`, `report` |
+| routing | `enroll`, `rules`, `route`, `routing`, `mine`, `deliver`, `answer`, `cancel` |
+| anything else | `op <service>/<operation> name=text name:=json` |
+
+Exit status: 0 done, 1 refused, 2 partial or unknown (look before retrying).
+
+A participant works its own list with `mine <name>` and
+`answer <route> accepted --as <name>`.
+
+## Questions, and calling from scripts
+
+    babb-app question add "Who is the customer?"
+    babb-app question answer <code> thing --thing-kind customer
+    babb-app question group "The basics" <code> <code>
+
+For agents and scripts: `babb-app --json ops` lists every operation with its
+inputs; `babb-app op <service>/<operation> name=text name:=json` calls one and
+prints its result. `--json` before a `question` command prints the result as is.
+Exit status 0 done, 1 refused, 2 partial or unknown. A write given the same
+`request_key` again does not happen twice.
+
+## Boards
+
+    babb-app board add western              # a child of the current board
+    babb-app board add depot --under western --own-log
+    babb-app board list                     # the tree; * marks where you are
+    babb-app board use western              # commands now act there
+    babb-app --at depot question list       # another board, this once
+
+A board in its parent's log can be read by anyone who can read that log; use
+`--own-log` for one to be kept apart. Once you have switched, each write says
+which board it went to. Scripts and agents should set `BABB_BOARD` so your
+switching does not move them. Needs a Stream with child boards.
+
+## The small device
+
+Plug it in by USB. `send` gives it the open jobs assigned to that device, or to
+the person it is paired with (`pair <device> <person> <public key>`); name a
+person instead to send theirs without pairing.
+
+    babb-app device send <device>                    # clock and open jobs
+    babb-pi pull && babb-pi records | babb-app device time <device>
+
+Sending restarts the device and adds its clock entry to its log. It holds 16
+jobs of 40 characters a field, kept until it loses power. Records of a minute or
+more become time reports, once each. The device does not sign them, so they wait
+in `incoming` until you `accept` them.
+
+## Bonjour
+
+`init --bonjour <checkout>` puts Bonjour under the station, with the station's
+key, board and owner, so both know a thing by one id. Everything added is made
+in Bonjour and sent to the board. `babb-app bonjour <words>` runs its own
+commands; those that make or name things work while the station is down, and
+`babb-app bonjour send` passes them on. A thing made only through Assemble
+(`op records/create` without Bonjour) is not known to Bonjour.
+
+## Running as a service
+
+`babb-app service` writes a systemd user unit and leaves it off. The service
+keeps the page's address out of the log: `babb-app url` prints it.
+`ASSEMBLE_OUTSIDE_DIR` is `<station>/outbox`: what is routed to an outside
+participant is left there as a file.
+
 Settings, from `~/.config/babb-app/config.json` or `BABB_<NAME>` variables:
 
 | Name | Meaning |
 |---|---|
 | `assemble`, `stream` | paths to the two checkouts |
+| `bonjour` | path to the Bonjour checkout, if used |
 | `url`, `token_file` | the Writer and the file holding its token |
 | `board`, `owner` | the board and its owner's name |
 | `key_file` | the owner's 32-byte signing seed, mode 0600 |
@@ -46,7 +119,7 @@ receipts and logs agree. Nothing runs these on a schedule until you set one up.
     python3 app/install.py --assemble <checkout> --stream <checkout>
 
 Copies the three codebases at their current commits to `~/.local/opt/babb-app`
-and writes `~/.local/bin/babb-app`. Changing a checkout afterwards changes
+and writes `~/.local/bin/babb-app`. `--bonjour <checkout>` copies Bonjour too. Changing a checkout afterwards changes
 nothing installed.
 
 ## Screens
@@ -54,3 +127,10 @@ nothing installed.
 `babb-app screen 20 4 --device tqt --show customer,instruction,due` saves how
 jobs read on a device; without `--device` it is the board's setup. `preview`
 shows the result, or tries other sizes, and records nothing.
+
+## The Stream app
+
+`babb-app up --app` serves the Stream app in place of the operator page: top
+navigation, a board switcher shared with `babb-app board use`, Home, and
+Dispatch as a form. It needs a Stream checkout with child boards and
+`app/screens/`. The address is printed, and kept in `secrets/app.url`.

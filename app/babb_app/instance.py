@@ -12,7 +12,7 @@ import socket
 import subprocess
 import sys
 
-from babb_app import web
+from babb_app import shell, web
 from babb_app.station import Problem, Station, config_path
 
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,47}")
@@ -25,7 +25,7 @@ def write_private(path, data):
 
 
 def init(home, board, owner, port, assemble=None, stream=None,
-         backup_dir=None):
+         backup_dir=None, bonjour=None):
     """Folders, keys and settings for a new station. Never overwrites."""
     for name, value in (("board", board), ("owner", owner)):
         if not NAME.fullmatch(value):
@@ -44,6 +44,9 @@ def init(home, board, owner, port, assemble=None, stream=None,
                  home / "reports"):
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
         path.chmod(0o700)
+    if bonjour and not (pathlib.Path(bonjour).expanduser()
+                        / "src/bonjour").is_dir():
+        raise Problem(f"no Bonjour at {bonjour}")
     write_private(keys / "owner.key", os.urandom(32))
     config = {
         "board": board, "owner": owner, "url": f"http://127.0.0.1:{port}",
@@ -54,12 +57,29 @@ def init(home, board, owner, port, assemble=None, stream=None,
             backup_dir or f"~/backups/babb/{board}").expanduser()),
         "max_loss_hours": 24}
     # an installed command names its own code; only keep what was asked for
-    for name, value in (("assemble", assemble), ("stream", stream)):
+    for name, value in (("assemble", assemble), ("stream", stream),
+                        ("bonjour", bonjour)):
         if value:
             config[name] = str(pathlib.Path(value).expanduser().resolve())
     settings.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_private(settings, (json.dumps(config, indent=2) + "\n").encode())
     return settings
+
+
+def write_service(program, folder, web_port):
+    """A login service for the station; switching it on is the operator's."""
+    target = pathlib.Path(folder).expanduser()
+    target.mkdir(parents=True, exist_ok=True)
+    lines = ["[Unit]", "Description=babb station", "", "[Service]",
+             "Environment=BABB_QUIET_URL=1"]
+    if os.environ.get("BABB_CONFIG"):
+        lines.append(f'Environment="BABB_CONFIG={config_path()}"')
+    lines += [f"ExecStart={program} up --web-port {web_port}",
+              "Restart=on-failure", "RestartSec=10", "", "[Install]",
+              "WantedBy=default.target", ""]
+    unit = target / "babb-station.service"
+    unit.write_text("\n".join(lines))
+    return unit
 
 
 def port_of(config):
@@ -138,7 +158,7 @@ def open_board(station):
         raise Problem(f"the board was not made: {made}")
 
 
-def up(config, web_port):
+def up(config, web_port, app=False):
     if not config.get("home"):
         raise Problem("no station here; make one with: babb-app init")
     station = Station(config)
@@ -150,6 +170,6 @@ def up(config, web_port):
     try:
         with writer(station):
             open_board(station)
-            web.run(station, web_port)
+            (shell if app else web).run(station, web_port)
     except KeyboardInterrupt:
         pass

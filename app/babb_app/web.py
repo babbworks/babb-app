@@ -2,6 +2,7 @@
 import datetime
 import hmac
 import json
+import os
 import pathlib
 import secrets
 import urllib.parse
@@ -150,13 +151,29 @@ def make_server(station, port, token):
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
 
+def address_file(config):
+    """Where the page's address is kept while it is served."""
+    return pathlib.Path(config["home"]) / "secrets/page.url" \
+        if config.get("home") else None
+
+
 def run(station, port):
     token = secrets.token_urlsafe(24)
     server = make_server(station, port, token)
-    print(f"http://127.0.0.1:{server.server_port}/#{token}", flush=True)
+    url = f"http://127.0.0.1:{server.server_port}/#{token}"
+    kept = address_file(getattr(station, "config", {}))
+    if kept:
+        with open(os.open(kept, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600),
+                  "w") as out:
+            out.write(url + "\n")
+    # a service's output goes to the system log: keep the key out of it
+    print("page address: run babb-app url"
+          if os.environ.get("BABB_QUIET_URL") else url, flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        if kept:
+            kept.unlink(missing_ok=True)
         server.server_close()

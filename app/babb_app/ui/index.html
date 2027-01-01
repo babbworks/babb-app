@@ -88,7 +88,7 @@ const draw = {
   async "Inventory"(items) {
     main.append(form([{name: "kind", label: "kind", options:
         ["company","customer","place","person","device","project","profile","agent","outside"].map(k => ({id: k, name: k}))},
-      {name: "name", label: "name"}], "Add",
+      {name: "name", label: "name", optional: true}], "Add",
       (v, key) => act({route: "records/create", request_key: key, ...v})));
     main.append(table(["Kind", "Name"], [...items]
       .sort((a, b) => (a.kind + a.name).localeCompare(b.kind + b.name))
@@ -166,6 +166,15 @@ const draw = {
     if (to.length) main.append(el("h3", "Send a note"), form([{name: "text", label: "note"},
       {name: "to", label: "to", options: to}], "Route",
       (v, key) => act({route: "genero/route", request_key: key, kind: "note", text: v.text, to: v.to})));
+    const sendable = [
+      ...Object.entries(jobText).map(([id, text]) => ({id: "job " + id, name: "job: " + text})),
+      ...batches.map(b => ({id: "list " + b.id, name: "list: " + b.name}))];
+    if (to.length && sendable.length) main.append(el("h3", "Send a job or a list"),
+      form([{name: "what", label: "what", options: sendable},
+        {name: "to", label: "to", options: to}], "Route", (v, key) => {
+          const [kind, item] = v.what.split(" ");
+          return act({route: "genero/route", request_key: key, kind, item, to: v.to});
+        }));
     main.append(el("h3", "Routed"));
     const order = ["failed", "unknown", "routed", "sent", "received", "accepted", "refused", "withdrawn"];
     main.append(table(["State", "To", "What", "", ""], [...found.routes]

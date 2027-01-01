@@ -1,3 +1,4 @@
+import datetime
 """The operator screens against the real Stream Writer, demo data only."""
 import contextlib
 import io
@@ -9,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+import tty
 import unittest
 import urllib.error
 import urllib.request
@@ -37,7 +39,7 @@ class App(unittest.TestCase):
         cls.config = {"assemble": ASSEMBLE, "stream": STREAM,
                       "url": f"http://127.0.0.1:{cls.w.port}",
                       "token_file": str(token), "key_file": str(key),
-                      "owner": "morgen"}
+                      "owner": "morgen", "home": cls.dir.name + "/station"}
 
     @classmethod
     def tearDownClass(cls):
@@ -118,6 +120,193 @@ class App(unittest.TestCase):
         self.assertEqual(self.run_cli("unenroll", "tqt")[0], 0)
         self.assertEqual(self.run_cli("route", "note", "Again", "tqt")[0], 1)
         self.assertEqual(self.run_cli("rule-clear"), (0, "accepted\n"))
+
+    def test_things_are_looked_up_renamed_and_merged(self):
+        yard = self.add("place", "Yard")
+        other = self.add("place", "Back yard")
+        code = views.code_of(yard)
+        _, shown = self.run_cli("show", code)
+        self.assertIn("Yard", shown)
+        self.assertIn(code, shown)
+        self.assertEqual(self.run_cli("rename", code, "North yard")[0], 0)
+        self.assertEqual(self.run_cli("alias", "North yard", "Top")[0], 0)
+        self.assertIn("Top", self.run_cli("show", "North yard")[1])
+        status, out = self.run_cli("same", "Back yard", "North yard")
+        self.assertEqual(status, 0, out)
+        self.assertNotIn("Back yard  ", self.run_cli("inventory")[1])
+        self.assertEqual(self.run_cli("unsame", out.split()[-1])[0], 0)
+        self.assertIn("Back yard  ", self.run_cli("inventory")[1])
+        listed = json.loads(self.run_cli("--json", "inventory")[1])
+        self.assertEqual({yard, other}, {t["id"] for t in listed["items"]})
+
+    def test_the_rules_of_work_are_set_and_reported(self):
+        for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),
+                           ("place", "Yard")):
+            self.add(kind, name)
+        self.assertEqual(self.run_cli("review-rule", "required")[0], 0)
+        code, out = self.run_cli("delegate", "Ada", "assign")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.run_cli("undelegate", out.split()[-1])[0], 0)
+        code, out = self.run_cli(
+            "schedule", "Water plants", "--to", "Ada", "--for",
+            "Orchard Cafe", "--at", "Yard", "--every", "day",
+            "--start", "2026-12-29")
+        self.assertEqual(code, 0, out)
+        code, out = self.run_cli("generate", out.split()[-1], "2026-12-29",
+                                 "2026-12-31")
+        self.assertEqual(code, 0, out)
+        jobs = views.jobs(self.station)
+        self.assertEqual(len(jobs), 3, jobs)
+        self.assertEqual(
+            self.run_cli("ack", jobs[0]["id"][7:19])[0], 0)
+        code, out = self.run_cli("report", "2026-12-29", "2026-12-31")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Water plants", out)
+
+    def test_every_operation_can_be_reached(self):
+        self.add("place", "Yard")
+        code, out = self.run_cli("op", "records/list", "kind=place")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads(out)["items"][0]["name"], "Yard")
+        code, out = self.run_cli("op", "jobs/rule", "review=required")
+        self.assertEqual(code, 0, out)
+        code, out = self.run_cli("op", "money/currency", "code:=12")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.run_cli("op", "writer/submit", "x=1")[0], 1)
+
+    def test_a_participant_reads_and_answers_its_own_list(self):
+        self.add("agent", "helper")
+        self.run_cli("enroll", "helper", "--inside")
+        self.run_cli("route", "note", "Count the stock", "helper")
+        code, out = self.run_cli("mine", "helper")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Count the stock", out)
+        route = views.routing(self.station)["routes"][0]["id"][7:19]
+        self.assertEqual(self.run_cli("answer", route, "received",
+                                      "--as", "helper")[0], 0)
+        row, = views.routing(self.station)["routes"]
+        self.assertEqual((row["state"], row["on_behalf"]), ("received", False))
+
+    def fake_device(self):
+        """A pseudo-terminal that answers job lines as the firmware does."""
+        master, slave = os.openpty()
+        tty.setraw(slave)
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        got = []
+
+        def answer():
+            held, kept = b"", 0
+            while True:
+                try:
+                    held += os.read(master, 4096)
+                except OSError:
+                    return
+                while b"\n" in held:
+                    line, held = held.split(b"\n", 1)
+                    got.append(line.decode())
+                    if line.startswith(b"j"):
+                        kept = 0 if line == b"j0" else kept + 1
+                        os.write(master, b"JOBS %d\r\n" % kept)
+        threading.Thread(target=answer, daemon=True).start()
+        return os.ttyname(slave), got
+
+    def test_the_small_device_gets_its_work_and_gives_back_time(self):
+        ada = self.add("person", "Ada")
+        self.add("device", "Pocket")
+        self.add("customer", "Orchard Cafe")
+        self.add("place", "Yard")
+        self.assertEqual(self.run_cli("pair", "Pocket", "Ada", "ab" * 32)[0], 0)
+        code, out = self.run_cli(
+            "assign", "Water | the\rj0\x1b plants and then every one of the beds",
+            "--to", "Ada", "--for", "Orchard Cafe", "--at", "Yard",
+            "--due", "2026-12-31")
+        self.assertEqual(code, 0, out)
+        port, got = self.fake_device()
+        code, out = self.run_cli("device", "send", "Pocket", "--port", port,
+                                 "--wait", "0")
+        self.assertEqual(code, 0, out)
+        self.assertIn("1 job", out)
+        self.assertTrue(got[0].startswith("T"), got)
+        self.assertEqual(got[1], "j0")
+        day, start, end, meet, met_at, customer, place, what = \
+            got[2][1:].split("|")
+        self.assertEqual((day, customer, place), ("20818", "Orchard Cafe",
+                                                  "Yard"))
+        self.assertLessEqual(len(what), 40)
+        self.assertTrue(what.startswith("Water / the j0  plants"), what)
+        self.assertNotIn("j0", got[3:])
+
+        def record(key, start, end, **more):
+            return {"key": key, "kind": "work", "open": 0, "start": start,
+                    "end": end, **more}
+        hour = 3600 * 1000
+        at = 1798619400000  # UTC milliseconds, as babb-pi gives them
+        records = [record(1, at, at + 2 * hour), record(2, at, at + 1500),
+                   record(3, at, None, open=1)]
+        path = pathlib.Path(self.dir.name, "records.json")
+        path.write_text(json.dumps(records))
+        self.assertEqual(self.run_cli("review-rule", "auto")[0], 0)
+        for _ in range(2):  # a second import adds nothing
+            code, out = self.run_cli("device", "time", "Pocket", str(path))
+            self.assertEqual(code, 0, out)
+        mine = [r for r in self.station.read("jobs/reports")["items"]
+                if r.get("kind") == "time"]
+        self.assertEqual(len(mine), 1, mine)
+        self.assertIn("Pocket", mine[0]["text"])
+        local = datetime.datetime.fromtimestamp(at / 1000)
+        self.assertIn(local.strftime("%Y-%m-%dT%H:%M"), json.dumps(mine[0]))
+        # the device has not signed it, so it waits for the owner's review
+        self.assertIn("Pocket", self.run_cli("incoming")[1])
+        self.assertEqual(self.run_cli("device", "time", "Ada", str(path))[0],
+                         1)
+
+    def test_questions_are_kept_worded_grouped_and_sent(self):
+        def said(*args):
+            code, out = self.run_cli("--json", *args)
+            self.assertEqual(code, 0, out)
+            return json.loads(out)
+        who = said("question", "add", "Who", "is", "the", "customer?")
+        day = said("question", "add", "When?", "--answer", "choice",
+                   "--choice", "Friday", "--choice", "Monday")
+        code = views.code_of(who["question"])
+        said("question", "answer", code, "thing", "--thing-kind", "customer")
+        new = said("question", "revise", code, "Who is it for?")
+        listed = said("question", "list")["items"]
+        self.assertEqual({q["text"] for q in listed},
+                         {"Who is it for?", "When?"})
+        self.assertEqual(listed[0]["code"], views.code_of(listed[0]["id"]))
+        said("question", "group", "The basics", views.code_of(new["question"]),
+             views.code_of(day["question"]))
+        self.assertIn("The basics", self.run_cli("question", "groups")[1])
+        self.assertEqual(said("question", "duplicates")["items"], [])
+        self.assertIn("Who is it for?", self.run_cli("question", "list")[1])
+        said("question", "retire", views.code_of(day["question"]), "unused")
+        ops = {o["operation"]: o for o in said("ops")["items"]}
+        self.assertEqual(ops["bank/add"]["required"], ["text"])
+        status, out = self.run_cli("op", "bank/list")
+        self.assertEqual(status, 0, out)
+
+    def test_child_boards_are_made_listed_and_switched_between(self):
+        root = self.config["board"]
+        here, away = root + "-a", root + "-b"
+        for args in ((here,), (away, "--own-log")):
+            code, out = self.run_cli("board", "add", *args)
+            self.assertEqual(code, 0, out)
+        code, out = self.run_cli("board", "list")
+        self.assertIn(f"* {root}", out)
+        self.assertIn(f"    {here}", out)
+        self.assertEqual(self.run_cli("board", "use", here)[0], 0)
+        self.assertIn(f"*   {here}", self.run_cli("board", "list")[1])
+        code, out = self.run_cli("question", "add", "Asked", "here?")
+        self.assertIn(here, out)
+        self.assertNotIn("Asked here?", self.run_cli(
+            "--at", away, "question", "list")[1])
+        self.assertIn("Asked here?", self.run_cli("question", "list")[1])
+        self.run_cli("--at", away, "question", "add", "Asked", "away?")
+        self.assertNotIn("away?", self.run_cli("question", "list")[1])
+        code, out = self.run_cli("board", "use", "nowhere")
+        self.assertEqual(code, 1, out)
 
     def test_a_job_goes_out_and_its_report_is_reviewed(self):
         for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),

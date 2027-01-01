@@ -93,6 +93,77 @@ class Instance(unittest.TestCase):
         self.assertIn("never made", self.run_app("status").stdout)
         self.assertEqual(self.run_app("backup").returncode, 0)
 
+    @unittest.skipUnless(os.environ.get("BONJOUR_REPO"), "needs BONJOUR_REPO")
+    def test_bonjour_and_the_station_are_one_register(self):
+        done = self.init("--bonjour", os.environ["BONJOUR_REPO"])
+        self.assertEqual(done.returncode, 0, done.stdout)
+        # offline: making a thing needs no running station
+        made = self.run_app("bonjour", "new", "person", "Ann")
+        self.assertEqual(made.returncode, 0, made.stdout + made.stderr)
+        self.up()
+        sent = self.run_app("bonjour", "send")
+        self.assertEqual(sent.returncode, 0, sent.stdout + sent.stderr)
+        self.assertIn("Ann", self.run_app("inventory").stdout)
+        added = self.run_app("add", "customer", "Demo Cafe")
+        self.assertEqual(added.returncode, 0, added.stdout + added.stderr)
+        known = json.loads(self.run_app("bonjour", "who", "Demo", "Cafe").stdout)
+        thing = known["matches"][0]["id"]
+        self.assertIn(thing, added.stdout)
+        # a thing made after switching boards goes to that board
+        for args in (("board", "add", "yard"), ("board", "use", "yard")):
+            switched = self.run_app(*args)
+            self.assertEqual(switched.returncode, 0,
+                             switched.stdout + switched.stderr)
+        self.assertEqual(self.run_app("add", "place", "North").returncode, 0)
+        there = self.run_app("inventory").stdout
+        self.assertIn("North", there)
+        for elsewhere in ("Ann", "Demo Cafe"):  # nothing is carried over
+            self.assertNotIn(elsewhere, there)
+        first = self.run_app("--at", "demo", "inventory").stdout
+        self.assertIn("Demo Cafe", first)
+        self.assertNotIn("North", first)
+        # the pin cannot be moved by hand, and a moved one is put back
+        moved = self.run_app("bonjour", "scope", "pin", "yard")
+        self.assertEqual(moved.returncode, 1, moved.stdout)
+        kept = self.home / "bonjour" / "config.json"
+        state = json.loads(kept.read_text())
+        state["scope_pin"]["board"] = "yard"
+        kept.write_text(json.dumps(state))
+        self.assertEqual(self.run_app(
+            "--at", "demo", "add", "customer", "Demo Deli").returncode, 0)
+        self.assertNotIn("Demo Deli", self.run_app("inventory").stdout)
+        self.assertEqual(self.run_app("bonjour", "send").returncode, 0)
+        self.assertNotIn("Ann", self.run_app("inventory").stdout)
+        unnamed = self.run_app("--at", "demo", "add", "asset")
+        self.assertEqual(unnamed.returncode, 0, unnamed.stdout)
+
+    def test_the_page_address_is_read_from_a_private_file(self):
+        self.assertEqual(self.init().returncode, 0)
+        self.env["BABB_QUIET_URL"] = "1"
+        process = subprocess.Popen(
+            [sys.executable, "-B", "-m", "babb_app", "up", "--web-port", "0"],
+            env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True)
+        self.addCleanup(self.stop, process)
+        first = process.stdout.readline()
+        self.assertNotIn("#", first)
+        done = self.run_app("url")
+        self.assertIn("http://127.0.0.1:", done.stdout)
+        kept = self.home / "secrets/page.url"
+        self.assertEqual(kept.stat().st_mode & 0o777, 0o600)
+        self.stop(process)
+        self.assertFalse(kept.exists())
+
+    def test_the_service_unit_is_written_and_left_off(self):
+        self.assertEqual(self.init().returncode, 0)
+        done = self.run_app("service", "--into", str(self.root / "units"),
+                            "--program", "/usr/bin/babb-app")
+        self.assertEqual(done.returncode, 0, done.stdout)
+        unit = (self.root / "units/babb-station.service").read_text()
+        self.assertIn("ExecStart=/usr/bin/babb-app up", unit)
+        self.assertIn("BABB_QUIET_URL=1", unit)
+        self.assertIn("enable", done.stdout)
+
     def token(self):
         path = self.home / "secrets/writer.token"
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
