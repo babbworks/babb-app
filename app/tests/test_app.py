@@ -205,6 +205,8 @@ class App(unittest.TestCase):
                 while b"\n" in held:
                     line, held = held.split(b"\n", 1)
                     got.append(line.decode())
+                    if line.startswith(b"T"):
+                        os.write(master, b"CLOCK\r\n")
                     if line.startswith(b"j"):
                         kept = 0 if line == b"j0" else kept + 1
                         os.write(master, b"JOBS %d\r\n" % kept)
@@ -229,8 +231,10 @@ class App(unittest.TestCase):
         self.assertIn("1 job", out)
         self.assertTrue(got[0].startswith("T"), got)
         self.assertEqual(got[1], "j0")
-        day, start, end, meet, met_at, customer, place, what = \
+        day, start, end, meet, met_at, customer, place, what, job = \
             got[2][1:].split("|")
+        # the job's own id travels out, so time can come back against it
+        self.assertEqual(job, self.station.read("jobs/list")["items"][0]["id"])
         self.assertEqual((day, customer, place), ("20818", "Orchard Cafe",
                                                   "Yard"))
         self.assertLessEqual(len(what), 40)
@@ -260,6 +264,117 @@ class App(unittest.TestCase):
         self.assertIn("Pocket", self.run_cli("incoming")[1])
         self.assertEqual(self.run_cli("device", "time", "Ada", str(path))[0],
                          1)
+
+    def signing_device(self):
+        """Answers as the joined firmware does, signing with a real key."""
+        from core import identity
+        from core.submit import canonical, tagged_digest
+        master, slave = os.openpty()
+        tty.setraw(slave)
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        state = {"secret": os.urandom(32), "station": None, "self": None,
+                 "proven": False, "sent": 0, "jobs": [], "records": []}
+
+        def say(line):
+            os.write(master, line.encode() + b"\r\n")
+
+        def pending():
+            return [(k, o) for k, o in state["records"] if k > state["sent"]]
+
+        def take(line):
+            cmd, rest = line[0], line[1:].strip()
+            if cmd == "J":
+                return say("REFUSED J already joined" if state["self"] else
+                           "JOIN 2 " + identity.public_key_hex(state["secret"]))
+            if cmd == "K":
+                state["station"], state["self"] = rest.split()
+                return say("JOINED " + state["self"])
+            if cmd == "H":
+                return say(f"HELLO {state['self']} abcd {state['sent']}"
+                           if state["self"] else "HELLO -")
+            if cmd == "U":
+                state["proven"] = identity.verify_record(
+                    state["station"],
+                    {"device": state["self"], "nonce": "abcd"}, rest)
+                return say("PROVEN" if state["proven"]
+                           else "REFUSED U bad signature")
+            if not state["proven"] and cmd in "Tjn":
+                return say(f"REFUSED {cmd} station not proven")
+            if cmd == "T":
+                return say("CLOCK")
+            if cmd == "j":
+                if rest == "0":
+                    state["jobs"] = []
+                else:
+                    state["jobs"].append(rest)
+                return say(f"JOBS {len(state['jobs'])}")
+            if cmd == "n":
+                for _, origin in pending()[:2]:  # two at a time
+                    say(f"REC {identity.sign_record(state['secret'], origin)} "
+                        + canonical(origin).decode())
+                return say(f"END {len(pending()[:2])}")
+            if cmd == "V":
+                signature, text = rest.split(" ", 1)
+                body = json.loads(text)
+                assert identity.verify_record(state["station"], body,
+                                              signature)
+                for key, origin in pending():
+                    if tagged_digest(canonical(origin)) not in body["verified"]:
+                        break
+                    state["sent"] = key
+                return say(f"SENT {state['sent']}")
+
+        def answer():
+            held = b""
+            while True:
+                try:
+                    held += os.read(master, 8192)
+                except OSError:
+                    return
+                while b"\n" in held:
+                    line, held = held.split(b"\n", 1)
+                    take(line.decode())
+
+        threading.Thread(target=answer, daemon=True).start()
+        return os.ttyname(slave), state
+
+    def test_a_joined_device_syncs_signed_time_that_counts(self):
+        self.add("person", "Ada")
+        ident = self.add("device", "Pocket")
+        self.add("customer", "Orchard Cafe")
+        self.add("place", "Yard")
+        self.assertEqual(self.run_cli("review-rule", "auto")[0], 0)
+        os.makedirs(os.path.dirname(os.environ["ASSEMBLE_STATION_KEY"]),
+                    exist_ok=True)  # `babb-app init` makes this folder
+        port, state = self.signing_device()
+        code, out = self.run_cli("device", "join", "Pocket", "Ada",
+                                 "--port", port, "--wait", "0")
+        self.assertEqual(code, 0, out)
+        item = self.station.read("records/get", thing=ident)["item"]
+        self.assertEqual(state["self"], item["id"])
+        self.assertEqual(self.run_cli(
+            "assign", "Water the beds", "--to", "Ada", "--for",
+            "Orchard Cafe", "--at", "Yard", "--due", "2026-12-31")[0], 0)
+        for key, hour in ((5, "07"), (9, "09"), (12, "11")):
+            state["records"].append((key, {
+                "action": "report", "counter": key, "device": state["self"],
+                "end": f"2026-12-30T{hour}:45", "kind": "time",
+                "start": f"2026-12-30T{hour}:00", "text": "work on T-QT"}))
+
+        def times():
+            return [r for r in self.station.read("jobs/reports")["items"]
+                    if r.get("kind") == "time"]
+        for again in (False, True):  # a second sync writes nothing new
+            code, out = self.run_cli("device", "sync", "Pocket",
+                                     "--port", port, "--wait", "0")
+            self.assertEqual(code, 0, out)
+            self.assertIn("nothing to send" if again else "3 records", out)
+            self.assertEqual(len(times()), 3, times())
+            self.assertEqual(state["sent"], 12)
+            self.assertEqual(len(state["jobs"]), 1, state["jobs"])
+        # signed by the holder's device: it needs no review
+        self.assertNotIn("work on T-QT", self.run_cli("incoming")[1])
 
     def test_a_job_goes_out_and_its_report_is_reviewed(self):
         for kind, name in (("person", "Ada"), ("customer", "Orchard Cafe"),
@@ -321,6 +436,35 @@ class App(unittest.TestCase):
             "--device", "tqt")[0], 0)
         _, out = self.run_cli("hours", "2026-12-30", "--device", "tqt")
         self.assertIn("2026-12-28 to 2026-12-30: 0:00", out)
+
+    def test_time_entered_for_another_is_reconciled_as_a_or_b(self):
+        for name in ("Lead", "Ada"):
+            self.add("person", name)
+        self.add("profile", "Crew A")
+        for name in ("Lead", "Ada"):
+            self.assertEqual(self.run_cli("include", "Crew A", name)[0], 0)
+        self.assertEqual(self.run_cli("review-rule", "auto")[0], 0)
+        self.assertEqual(self.run_cli(
+            "delegate", "Lead", "enter", "--group", "Crew A")[0], 0)
+        code, out = self.run_cli(
+            "time", "2026-12-30T07:00", "2026-12-30T12:00", "beds",
+            "--person", "Ada", "--by", "Lead")
+        self.assertEqual(code, 0, out)
+        self.assertIn("no clashes", self.run_cli("clashes")[1])
+        self.assertEqual(self.run_cli(
+            "time", "2026-12-30T07:20", "2026-12-30T12:00", "beds",
+            "--person", "Ada", "--by", "Ada")[0], 0)
+        _, out = self.run_cli("clashes")
+        self.assertIn("1  Ada", out)
+        self.assertIn("A  07:00 to 12:00  entered by Lead", out)
+        self.assertIn("B  07:20 to 12:00  their own  (counts for now)", out)
+        self.assertIn("4:40", self.run_cli("hours", "2026-12-30")[1])
+        # the one not counting is a clash to settle, not a thing to review
+        self.assertEqual(views.incoming(self.station)["reports"], [])
+        self.assertEqual(self.run_cli("choose", "1", "a")[0], 0)
+        self.assertIn("no clashes", self.run_cli("clashes")[1])
+        self.assertIn("5:00", self.run_cli("hours", "2026-12-30")[1])
+        self.assertEqual(self.run_cli("choose", "1", "a")[0], 1)
 
     def test_money_is_entered_by_phrase_and_read_as_a_journal(self):
         self.add("customer", "Orchard Cafe")
@@ -552,6 +696,16 @@ class Web(unittest.TestCase):
             "route": "records/period", "days": 7, "anchor": "2026-12-27"})
         self.assertEqual((status, self.fake.done[0][0]),
                          (200, "records/period"))
+
+    def test_the_page_offers_a_or_b_for_two_entries(self):
+        _, page, _ = self.ask("/", token=None)
+        self.assertIn(b"Keep A", page)
+        self.assertIn(b"Keep B", page)
+        self.assertEqual(self.ask("/api/clashes", token=None)[0], 401)
+        self.assertEqual(self.ask("/api/clashes")[0], 200)
+        self.assertEqual(self.ask("/api/act", {
+            "route": "jobs/choose", "report": "a", "over": "b"})[0], 200)
+        self.assertEqual(self.fake.done[-1][0], "jobs/choose")
 
     def test_the_money_screen_reads_and_writes_listed_things_only(self):
         _, page, _ = self.ask("/", token=None)
